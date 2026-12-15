@@ -1,0 +1,86 @@
+{
+  "schema": "style_config/v1",
+  "note": "全系列图共用同一份样式体系；生成提示词的 STYLE BLOCK 由本文件机械生成，禁止逐图手改。",
+  "palette": {
+    "background": "#FFFFFF",
+    "text": "#1A1A1A",
+    "primary": "#2C6FBB",
+    "secondary": "#5DA9E9",
+    "accent": "#E8842C",
+    "muted": "#8A97A6",
+    "grid": "#E3E8EF",
+    "object_colors": {
+      "box": "#FFFFFF",
+      "box_stroke": "#2C6FBB",
+      "circle": "#EAF3FC",
+      "circle_stroke": "#2C6FBB",
+      "arrow": "#5B6770",
+      "icon_fill": "#5DA9E9",
+      "icon_stroke": "#1A1A1A",
+      "highlight": "#FFF3E0"
+    }
+  },
+  "typography": {
+    "family": "Arial, Helvetica, sans-serif",
+    "title_size_pt": 16,
+    "label_size_pt": 11,
+    "annotation_size_pt": 9,
+    "title_weight": "bold",
+    "label_weight": "normal",
+    "text_fill": "#1A1A1A"
+  },
+  "stroke": {
+    "width": 2.0,
+    "cap": "round",
+    "join": "round",
+    "color": "#5B6770"
+  },
+  "object_rules": {
+    "box": {
+      "shape": "rect",
+      "rx": 6,
+      "fill": "#FFFFFF",
+      "stroke": "#2C6FBB",
+      "stroke_width": 2.0,
+      "shadow": false,
+      "gradient": false
+    },
+    "circle": {
+      "shape": "circle",
+      "fill": "#EAF3FC",
+      "stroke": "#2C6FBB",
+      "stroke_width": 2.0,
+      "shadow": false,
+      "gradient": false
+    },
+    "arrow": {
+      "style": "solid",
+      "stroke": "#5B6770",
+      "stroke_width": 2.0,
+      "arrowhead": true
+    },
+    "icon": {
+      "render": "flat geometric single-tone",
+      "fill": "#5DA9E9",
+      "stroke": "#1A1A1A",
+      "stroke_width": 1.5,
+      "shadow": false
+    }
+  },
+  "layout": {
+    "canvas_ratio": "4:3",
+    "margin_px": 48,
+    "align": "left",
+    "spacing": "even",
+    "orientation": "case-defined"
+  },
+  "asset_registry": {},
+  "consistency_locks": [
+    "same palette for all figures",
+    "same font family and label size for all figures",
+    "same object rendering rule per object class",
+    "same icon rendering rule per asset",
+    "no shadows, no gradients, no 3D bevels",
+    "white background"
+  ]
+}

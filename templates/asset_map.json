@@ -1,0 +1,22 @@
+{
+  "schema": "asset_map/v1",
+  "note": "素材对应关系：同一素材在各图稿中的位置与画法保持一致；新增图稿沿用既有条目，新素材按同结构登记。",
+  "case_id": "",
+  "mapping": [
+    {
+      "asset_id": "",
+      "source_file": "",
+      "usage": {
+        "figure_id": "",
+        "position": "",
+        "count": 1,
+        "render": "as-defined-in-style_config.asset_registry"
+      }
+    }
+  ],
+  "reuse_rules": {
+    "same_asset_same_style": true,
+    "new_figure_reuses_existing_entries": true,
+    "existing_entries_not_modified_unless_case_requires": true
+  }
+}

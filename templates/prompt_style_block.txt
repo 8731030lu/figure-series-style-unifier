@@ -1,0 +1,34 @@
+提示词模板（阶段 4 使用）
+============================================================
+
+[STYLE BLOCK —— 必须逐字原样复制进本系列每一张图的生成提示词。
+ 只替换 <...> 占位符；替换后的文本全系列保持完全相同。]
+
+Flat 2D vector scientific diagram style. Pure white background. Unified color
+palette exactly: <PALETTE_HEX_LIST>. Typography: <FONT_FAMILY> only; labels
+<LABEL_PT> pt, titles <TITLE_PT> pt; no decorative fonts. Lines: <LINE_W> pt
+solid strokes, round caps and round joins; no shadows, no gradients, no 3D
+bevels, no photorealism. Icons: flat geometric single-tone icons, uniform
+stroke weight. Boxes with rounded corners (radius <RX> px). Even spacing,
+left-aligned layout, clean and minimal.
+
+============================================================
+[CONTENT SPEC —— 每张图单独填写，来自 inventory，逐字列出标签。]
+
+Figure: <FIGURE_ID>
+Orientation: <HORIZONTAL|VERTICAL> layout, aspect ratio <RATIO>.
+Nodes (total <N>, keep exactly this count):
+  1. <node shape> outline <HEX_COLOR> fill <HEX_COLOR>: label "<EXACT_LABEL_1>"
+  2. <node shape> outline <HEX_COLOR> fill <HEX_COLOR>: label "<EXACT_LABEL_2>"
+  ... (list every node, in reading order; per-node colors MUST be listed so the
+      same node class renders identically across all figures of the series)
+Connections: <A> -> <B> (arrow, stroke <HEX_COLOR>), ... ; keep all directions exactly.
+Assets: <ASSET_ID> placed at <POSITION>; rendered per style system.
+Do not add or remove any node, label, arrow, or text. Only render these items.
+
+============================================================
+[RESTYLE 变体 —— 有参考图/编辑模式时，CONTENT SPEC 之后追加一句：]
+
+Keep the exact layout, orientation, node count, every label, arrow direction
+and relative position of the reference image; only restyle the rendering to the
+unified style system above; do not add or remove any content.

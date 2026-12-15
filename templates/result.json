@@ -1,0 +1,27 @@
+{
+  "case_id": "",
+  "status": "completed",
+  "figures": [
+    {
+      "id": "",
+      "svg": "",
+      "png": "",
+      "source": "",
+      "orientation": "",
+      "node_count": 0,
+      "checks": {}
+    }
+  ],
+  "style_config": "",
+  "asset_map": "",
+  "checks": {
+    "c1_node_counts": "pass",
+    "c2_labels": "pass",
+    "c3_palette": "pass",
+    "c4_fonts": "pass",
+    "c5_assets": "pass",
+    "c6_layout": "pass",
+    "c7_contract": "pass"
+  },
+  "notes": ""
+}
