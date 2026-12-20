@@ -1,7 +1,8 @@
 {
-  "schema": "asset_map/v1",
-  "note": "素材对应关系：同一素材在各图稿中的位置与画法保持一致；新增图稿沿用既有条目，新素材按同结构登记。",
+  "schema": "asset_map/v3",
+  "note": "素材对应关系（v3.1）：优先由 normalize_assets_map.py 从输入 assets_map.json 归一化生成；保留 source_assets_map 原文，mapping[] 使用 asset_id/source_file/source_file_abs/usage[{figure_id,position,count,render}]/reference_in_input。同一素材在各图稿位置与画法一致。",
   "case_id": "",
+  "generated_by": "normalize_assets_map.py",
   "mapping": [
     {
       "asset_id": "",

@@ -1,5 +1,8 @@
-提示词模板（阶段 4 使用）
+提示词模板（v3，阶段 4 使用）
 ============================================================
+v3 原则：输入为 SVG 时由 restyle_series_svg.py 确定性产出权威 SVG，PNG 只是
+其渲染预览。CONTENT SPEC 必须从最终 SVG 机械导出，禁止另起炉灶描述内容；
+STYLE BLOCK 逐字复用，全系列完全一致。
 
 [STYLE BLOCK —— 必须逐字原样复制进本系列每一张图的生成提示词。
  只替换 <...> 占位符；替换后的文本全系列保持完全相同。]
@@ -10,25 +13,27 @@ palette exactly: <PALETTE_HEX_LIST>. Typography: <FONT_FAMILY> only; labels
 solid strokes, round caps and round joins; no shadows, no gradients, no 3D
 bevels, no photorealism. Icons: flat geometric single-tone icons, uniform
 stroke weight. Boxes with rounded corners (radius <RX> px). Even spacing,
-left-aligned layout, clean and minimal.
+clean and minimal.
 
 ============================================================
-[CONTENT SPEC —— 每张图单独填写，来自 inventory，逐字列出标签。]
+[CONTENT SPEC —— 每张图单独填写；全部信息从该图已完成的 SVG 中抄录。]
 
 Figure: <FIGURE_ID>
 Orientation: <HORIZONTAL|VERTICAL> layout, aspect ratio <RATIO>.
 Nodes (total <N>, keep exactly this count):
   1. <node shape> outline <HEX_COLOR> fill <HEX_COLOR>: label "<EXACT_LABEL_1>"
   2. <node shape> outline <HEX_COLOR> fill <HEX_COLOR>: label "<EXACT_LABEL_2>"
-  ... (list every node, in reading order; per-node colors MUST be listed so the
-      same node class renders identically across all figures of the series)
+  ... (list every node, in SVG reading order; per-node colors copied from the SVG)
 Connections: <A> -> <B> (arrow, stroke <HEX_COLOR>), ... ; keep all directions exactly.
-Assets: <ASSET_ID> placed at <POSITION>; rendered per style system.
+Assets: <ASSET_ID> at <POSITION> (rendered per the SVG, do not redraw differently).
 Do not add or remove any node, label, arrow, or text. Only render these items.
 
 ============================================================
-[RESTYLE 变体 —— 有参考图/编辑模式时，CONTENT SPEC 之后追加一句：]
+[参考图优先级（v3.1）]
 
-Keep the exact layout, orientation, node count, every label, arrow direction
-and relative position of the reference image; only restyle the rendering to the
-unified style system above; do not add or remove any content.
+1. 首选：把已完成的统一 SVG（或其光栅副本）作为参考图传入，提示词加：
+   "Render exactly the reference image; keep every label, node position,
+   arrow direction, and color; no additions, no omissions."
+2. 生图工具不接受 SVG 时：用原始输入图作为参考，再附上面的 CONTENT SPEC
+   （颜色信息以 SVG 为准，与原始图冲突时以 SVG 为准）。
+3. 无参考图模式：只凭 CONTENT SPEC 生成，随后必须跑校验 C2/C9。

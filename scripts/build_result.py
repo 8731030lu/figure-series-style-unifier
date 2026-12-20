@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """build_result.py <case.json> <output_dir> [result_template.json]
 
-Assemble /app/output/result.json:
-  - case_id from case.json,
-  - mandatory fields from case's output_contract (tolerant key names),
+v3: assemble /app/output/result.json.
+  - case_id from case.json;
+  - mandatory fields collected from the case's output_contract with tolerant
+    matching: any dict whose key contains "contract"/"output"/"交付" is
+    inspected; lists under keys fields/required_fields/result_fields/require/
+    mandatory/必填 are collected, and a "properties"/"fields" object's own
+    keys are collected as mandatory field names too;
   - standard fields (status, figures, style_config, asset_map, checks, notes)
-    merged from the template and from <output_dir>/checks.json when present.
+    merged from template and from <output_dir>/checks.json; status becomes
+    "partial" when any check failed;
+  - diagnostics path recorded when <output_dir>/diagnostics.json exists.
 
-The agent MUST still review the produced file against the exact contract
+The agent must still compare the produced file against the exact contract
 field names before final delivery. Stdlib only.
 """
 import json
@@ -15,16 +21,40 @@ import os
 import sys
 
 
-def find_contract(obj, out):
+def find_contract_objects(obj, out):
     if isinstance(obj, dict):
         for k, v in obj.items():
             kl = k.lower()
-            if kl in ("output_contract", "outputs", "required_outputs", "output_spec") or "contract" in kl or "交付" in k:
-                out.append(v)
-            find_contract(v, out)
+            if ("contract" in kl or "output" in kl or "交付" in k or "required" in kl):
+                if isinstance(v, (dict, list)):
+                    out.append(v)
+            find_contract_objects(v, out)
     elif isinstance(obj, list):
         for v in obj:
-            find_contract(v, out)
+            find_contract_objects(v, out)
+
+
+def collect_mandatory(obj, out):
+    if isinstance(obj, dict):
+        for key in ("fields", "required_fields", "result_fields", "require", "mandatory", "必填", "required"):
+            v = obj.get(key)
+            if isinstance(v, list):
+                for fname in v:
+                    if isinstance(fname, str):
+                        out.setdefault(fname, None)
+            elif isinstance(v, dict):
+                for fname in v:
+                    out.setdefault(str(fname), None)
+        for key in ("properties", "fields"):
+            v = obj.get(key)
+            if isinstance(v, dict):
+                for fname in v:
+                    out.setdefault(str(fname), None)
+        for v in obj.values():
+            collect_mandatory(v, out)
+    elif isinstance(obj, list):
+        for v in obj:
+            collect_mandatory(v, out)
 
 
 def case_id_of(case):
@@ -39,25 +69,22 @@ def main():
     if len(sys.argv) < 3:
         print("usage: build_result.py <case.json> <output_dir> [result_template.json]")
         sys.exit(2)
-    with open(sys.argv[1], encoding="utf-8") as f:
+    with open(sys.argv[1], encoding="utf-8-sig") as f:
         case = json.load(f)
     outdir = sys.argv[2]
-    tpl_path = sys.argv[3] if len(sys.argv) > 3 else os.path.join(os.path.dirname(__file__), "..", "templates", "result.json")
-    with open(tpl_path, encoding="utf-8") as f:
+    tpl_path = sys.argv[3] if len(sys.argv) > 3 else os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "..", "templates", "result.json")
+    with open(tpl_path, encoding="utf-8-sig") as f:
         res = json.load(f)
 
     res["case_id"] = case_id_of(case)
     res["status"] = "completed"
 
     contracts = []
-    find_contract(case, contracts)
+    find_contract_objects(case, contracts)
     mandatory = {}
     for c in contracts:
-        if isinstance(c, dict):
-            for key in ("fields", "required_fields", "result_fields", "require"):
-                if isinstance(c.get(key), list):
-                    for fname in c[key]:
-                        mandatory.setdefault(fname, None)
+        collect_mandatory(c, mandatory)
     for fname in mandatory:
         if fname not in res or res[fname] in (None, ""):
             res[fname] = None  # agent must fill from actual outputs
@@ -78,10 +105,12 @@ def main():
 
     for p in ("style_config.json", "asset_map.json"):
         if os.path.exists(os.path.join(outdir, p)):
-            res[p.rstrip(".json") if p != "style_config.json" else "style_config"] = p
+            res["style_config" if p == "style_config.json" else "asset_map"] = p
+    if os.path.exists(os.path.join(outdir, "diagnostics.json")):
+        res["diagnostics"] = "diagnostics.json"
     checks_path = os.path.join(outdir, "checks.json")
     if os.path.exists(checks_path):
-        with open(checks_path, encoding="utf-8") as f:
+        with open(checks_path, encoding="utf-8-sig") as f:
             checks = json.load(f)
         for r in checks.get("figures", []):
             for fig in res["figures"]:
@@ -89,10 +118,11 @@ def main():
                     fig["checks"] = r["checks"]
         allpass = checks.get("all_pass", False)
         res["checks"] = {**res.get("checks", {}), "all_pass": allpass}
-        if not allpass and res["status"] == "completed":
+        if not allpass:
             res["status"] = "partial"
 
-    res["notes"] = res.get("notes", "") + " [review contract field names before delivery]"
+    if not res.get("notes"):
+        res["notes"] = "Generated by figure-series-style-unifier v3 pipeline; see diagnostics.json for tools, sources and limitations."
     out = os.path.join(outdir, "result.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False, indent=2)

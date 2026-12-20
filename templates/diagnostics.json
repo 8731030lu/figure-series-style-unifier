@@ -1,0 +1,58 @@
+{
+  "schema": "diagnostics/v3.3",
+  "note": "运行时如实填写（SKILL.md v3.3 阶段 6）：只写实际执行与实测的值，不写未执行的检查。",
+  "case_id": "",
+  "started_at": "",
+  "finished_at": "",
+  "environment": {
+    "python_available": false,
+    "image_tool": "",
+    "image_tool_reference_mode": "",
+    "png_backend_used": "",
+    "tool_inventory": "tool_inventory.json",
+    "cjk_font_available": false,
+    "freetype_available": false,
+    "stdlib_text_engine": "",
+    "used_stdlib_placeholder_glyphs": false
+  },
+  "phases": {
+    "P0_input_discovery": "done",
+    "P1_inventory": "done",
+    "P2_style_config": "done",
+    "P3_assets_normalize": "done",
+    "P4_restyle_and_render": "done",
+    "P5_verify": "done",
+    "P6_deliver": "done"
+  },
+  "style_coverage": {
+    "mapped": 0,
+    "unmapped": 0,
+    "unmapped_paths": [],
+    "unmapped_handling": "",
+    "worksheet_used": false,
+    "custom_rules_count": 0,
+    "shape_rules_count": 0,
+    "needs_redraw_paths": [],
+    "c13_custom_rules_pass": null,
+    "c14_unmapped_resolution_pass": null
+  },
+  "svg_audit": {
+    "style_blocks_inlined": 0,
+    "css_rules_applied": 0,
+    "css_rules_skipped": 0,
+    "use_count": 0,
+    "symbol_count": 0,
+    "marker_count": 0,
+    "warnings": []
+  },
+  "budget": {
+    "model_requests_used_approx": 0,
+    "regeneration_hits": 0,
+    "degradation_triggered": false
+  },
+  "render_reports": [],
+  "embed_reports": [],
+  "figures": [],
+  "failures": [],
+  "notes": ""
+}
