@@ -93,4 +93,4 @@ python "$SKILL_DIR/scripts/run_case.py" /input /app/work /app/output
 2. CSS `<style>` 仅支持 tag/`.class`/`#id` 复合选择器与有限属性词表，后代/子组合器与 `@media` 会被移除并记审计警告，不会静默保留旧样式；
 3. 纯标准库 PNG 后端已能在本机用 FreeType 与纯 Python TTF 解析器渲染真实中文（实测 1.000 调色板、0 占位框），但若运行环境既无 FreeType 动态库又只有 CFF/OTTO 字体，`ttf_raster.py` 不支持 CFF，会回退占位框并 WARN（notes 必须注明）；仍应优先使用浏览器/matplotlib/Pillow；
 4. 只有全部本地后端异常失败时才回退 `svg_to_prompt_spec.py` + 生图模型；
-5. 平台端 v3.4 已提交并得 **78.5/100**（attempt 182247，`scoreIsFinal=true`，`harbor_errors=0`，`harbor_status=scored`；平台仅返回总分、无分项）；历史：v1 74.25（163980）、v2 74.0（164801）、v3.3 76.25（172202）。GitHub 公开仓库已更新为 v3.4（commit `a71e0934ecc3377dd0e022bed4ad8db0652898ef`，匿名可读）；v3.4.1 为本地加固版，尚未提交平台。
+5. 平台端 v3.4 已提交并得 **78.5/100**（attempt 182247，`scoreIsFinal=true`，`harbor_errors=0`，`harbor_status=scored`；平台仅返回总分、无分项）；历史：v1 74.25（163980）、v2 74.0（164801）、v3.3 76.25（172202）。GitHub 公开仓库 `main` 已更新为 v3.4.1（匿名可读）；v3.4.1 尚未提交平台。
