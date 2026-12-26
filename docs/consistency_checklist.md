@@ -1,4 +1,4 @@
-# 一致性判定细则与重试规则（v3.4）
+# 一致性判定细则与重试规则（v3.4.1）
 
 ## 判定细则（阶段 5 逐图执行，判定标准统一）
 
@@ -35,12 +35,12 @@
 2. `style.json` 形态多样：已手工回归 8 种 + **随机 fuzz 24 组构建 + 6 组完整 restyle/verify**（扁平键/中文键/嵌套 object_rules/rgb 与简写 HEX/列表 palette/color_map/布尔字符串/角色字典/含未知 object_specific 字段）。新增字段若打印 UNMAPPED，必须人工处理。
 3. style.json 给出调色板时，未指定的对象色/文字色由已给角色派生（文字取最暗色、背景白、圆取 secondary 等），严格色集包含 style.json 中所有 HEX（含未映射字段里的颜色）；object_rules 未知子字段（如 dash/note）记 UNMAPPED 而不是静默 mapped。
 4. `assets_map.json` 形态多样：已回归 6 种（canonical mapping 列表、asset→path、figure→assets、asset→dict、placement 列表、assets 列表）；输出用 canonical `asset_map/v3`，原始映射保留在 `source_assets_map`。
-5. 素材引用三种形态：`<image href="asset.svg">`、`<g class="asset-slot" data-asset="ID">`、id/class/aria-label 匹配的自绘图标（按 bbox 替换）。都没有时 `embed_assets.py` 自动放置：`asset_registry.<id>.placement/size` 显式优先；否则素材 id token 匹配节点标签→节点框内按碰撞评分选角（优先右上角）；否则全系列一致四角中碰撞最少者（无文字冲突时固定右上角）。放置结果含 corner/position/text_overlap，须视觉复核是否压字。
+5. 素材引用三种形态：`<image href="asset.svg">`、`<g class="asset-slot" data-asset="ID">`、id/class/aria-label 匹配的自绘图标（按 bbox 替换）。都没有时 `embed_assets.py` 自动放置：`asset_registry.<id>.placement/size` 显式优先；否则素材 id/source-stem/asset title-desc 语义匹配节点标签（rect/circle/ellipse/polygon 均支持）→节点框内按碰撞评分选角（优先右上角）；否则全系列一致四角中碰撞最少者（无文字冲突时固定右上角，并记 `semantic_match=false` 警告）。放置结果含 corner/position/text_overlap/semantic_source，须视觉复核是否压字。
 6. `terms.csv` 仅在明确 old→new 映射时自动替换；词汇表形态只做覆盖核对（C10），不要擅自改写定义。
 7. 输入 JSON/CSV 一律按 `utf-8-sig` 读取（容忍 BOM）；输出 UTF-8 无 BOM。
 8. PNG 调色板解码支持 8-bit 非隔行 PNG（灰/RGB/RGBA/调色板）；其余格式 SKIP，须用视觉工具补核。
 9. 内置渲染器：matplotlib 后端支持圆角矩形、圆/椭圆、路径 C/S/Q/T/A 与弧、text 锚点、组 translate/scale/rotate、data-URI 位图素材；中文字体从系统/Matplotlib 字体表自动查找，找不到会 WARN，需要视觉复核。Pillow 后端 2× 超采样。**stdlib 后端**零第三方依赖：形状/描边/配色精确、ASCII 点阵可读；Unicode 字形链为 ctypes FreeType（系统动态库）→ 纯 Python TrueType 解析（TTC/glyf，2× 超采样）→ 占位框+WARN；实测中文两引擎 0 占位框、调色板 1.000。`stdlib_info` 记录实际引擎；CFF/OTTO 字体在无 FreeType 时回退占位框，notes 必须注明并优先改用浏览器/matplotlib/Pillow。
-10. 复杂 SVG：`linearGradient`/`filter`/`pattern` 会被移除并取渐变首色或类别色；组 `transform` 原样保留；自定义规则按局部坐标做标签包含匹配（同一 transform 组内形状与文字一致）。含 `<style>` 的输入由 `svg_css.py` 内联（tag/`.class`/`#id`；不支持的后代/子组合器与 `@media` 不保留并记审计警告），`<style>` 不残留在输出；`<use>/<symbol>/<marker>/clipPath/mask/pattern/tspan` 计数进 `svg_audit`，须人工复核（确定性重绘不改写它们的语义）。定义容器内图元不计入 C1/C3。
+10. 复杂 SVG：`linearGradient`/`filter`/`pattern` 会被移除并取渐变首色或类别色；组 `transform` 原样保留；自定义规则按局部坐标做标签包含匹配（同一 transform 组内形状与文字一致）。含 `<style>` 的输入由 `svg_css.py` 内联（tag/`.class`/`#id`；不支持的后代/子组合器与 `@media` 不保留并记审计警告），`<style>` 不残留在输出；`<use>/<symbol>/<marker>/clipPath/mask/pattern/tspan/textPath/foreignObject/nested_svg/rotate_transform` 计数进 `svg_audit`，须人工复核（确定性重绘不改写它们的语义）。定义容器内图元不计入 C1/C3。
 11. 交付目录要含 `style_config.json` 副本（不只留在 /app/work）；`asset_map.json` 同理；`restyle_report.json`、`checks.json`、`diagnostics.json` 一并保留。
 12. 包内必须是纯文本文件，`__pycache__`/`.pyc`/`.git` 交付前删除（脚本互相 import 也会生成 pycache）。
 13. 规则翻译工作表：`make_rule_worksheet.py` 在首轮 restyle 之后运行（读取输出 figures；若尚未输出会回退到 inventory 的输入 SVG）；只填 `decision` 与对应字段，不要改 `path`/`raw_value`；apply 脚本拒绝未知 selector/attr/rule 键与重复 id；`needs_redraw` 仍会让 C14 FAIL，是刻意保留的诚实边界。
@@ -51,11 +51,15 @@
 18. 自动翻译的对象定位：对象名 token（去 generic 词后）只在候选的 id/class/aria_label/data_role/labels_inside 有正向匹配时才生成规则；无匹配保留 unresolved 并输出 worksheet（C14 FAIL 属如实状态）。documentation 键（note/comment/description/说明/备注）可安全 ignored_with_reason；不要把视觉规则写成 note 逃避。
 19. `visual_qa.py` 读取 render 报告 `work/render/<fid>.json` 与 `restyle_report.json`；非 ASCII 标签图若 `placeholder_glyphs>0` 或告警 placeholder boxes → error，ASCII 图为 warning；空白 PNG 判 `ink_ratio<0.002`，调色板阈值同 C9（0.95/tol 70），PNG 8-bit 非隔行才解码统计。run_case 中 QA error 不使流水线崩溃，但会写 diagnostics 警告并反映在其 summary。
 20. `run_case.py` 顺序：先写初步 diagnostics 再调 `build_result.py`，随后补上 `visual_qa`/`requirements` 指针与 `contract_check` 并更新 result.json；verify 失败会把 result status 置 `partial`。`diagnostics.json.steps` 记录每脚本 rc/尾部输出，`diagnostics.json.failures` 列非 0/1 崩溃与 verify 失败。
-21. 契约别名回填：`build_result.py` 识别 case_id/status/figures/figures_svg/figures_png/style_config/asset_map/checks/verification_report/diagnostics/visual/requirements/notes；无法映射的必填字段（如 summary_markdown）留在 `contract_fields_missing` 与 `diagnostics.contract_check.missing_result_fields`，必须人工补写而非伪造。必需文件缺失同样列出。
+21. 契约别名回填：`build_result.py` 识别 case_id/status/figures/figures_svg/figures_png/style_config/asset_map/checks/verification_report/diagnostics/visual/requirements/notes，以及 github_url/repo_url（读 GITHUB_URL.txt）、summary_markdown/summary/abstract、outputs/artifacts/deliverables/files；自动写 `summary.md` 并同步 `summary_markdown`。仍无法映射的必填字段留在 `contract_fields_missing` 与 `diagnostics.contract_check.missing_result_fields`，必须人工补写而非伪造。必需文件缺失同样列出。
 22. 箭头转换：只处理 `line/polyline/仅 M/L 的 path` 上引用 `url(#...)` 的 marker-start/end（存在 marker 定义 id 时）；箭头尺寸 `max(8, 4*stroke_width)`，颜色取 connector 角色；写出带 `data-rule-overlay="arrowhead"` 的 path 并移除原 marker 属性；复杂曲线/已有多次 marker 叠加请人工视觉复核。
 23. v3.4 交付诚实性：`run_case.py` 输出模板对齐的 diagnostics（environment/phases/style_coverage/svg_audit/budget/notes）；`result.json` 仅在 verify+visual_qa+契约必需文件/必填字段全部通过时 `completed`，否则 `partial` 并写 `status_reasons`（同步写入 notes）。
-24. raster-only 输入：`run_case.py` 检测到无 SVG 的位图系列时以退出码 2 停止，写 `work/path_b_next_steps.json`、`out/style_config.json`、`out/requirements.json` 和 diagnostics（`raster_only=true`）；绝不猜测位图标签/节点。按 SKILL 路径 B 先用视觉盘点写 `inventory.json`，再 `inventory_to_prompt_spec.py` / `svg_from_inventory.py` / render / `visual_qa.py`。
-25. 素材一致性 warning：若 inventory 的 `assets_expected` 非空但 canonical mapping 为空，或部分期望 asset 未进入 mapping，`run_case.py` 会在 diagnostics warnings 明确报告，须检查 assets_map schema/normalize 结果。
+24. raster-only 输入：`run_case.py` 检测到无 SVG 的位图系列时以退出码 2 停止，写 `work/raster_inventory_template.json`、`work/path_b_next_steps.json`、`out/style_config.json`、`out/requirements.json` 和 diagnostics（`raster_only=true`）；绝不猜测位图标签/节点。用视觉工具填 `inventory_manual.json` 后运行 `path_b_finish.py` 一条命令收尾（可选 `--generated-png-dir` 接生图结果）；它跑 svg_from_inventory（9 种形状 + 几何箭头）→ embed_assets → render → verify → visual_qa → diagnostics/result。
+25. 素材一致性 warning：若 inventory 的 `assets_expected` 非空但 canonical mapping 为空，或部分期望 asset 未进入 mapping，`run_case.py` 会在 diagnostics warnings 明确报告，须检查 assets_map schema/normalize 结果；`embed_assets.py` 还会在无标签语义匹配而落到一致角落时 WARN（report 含 `semantic_match/semantic_source`），须视觉复核。
+26. v3.4.1 自动翻译扩展：支持 stroke-linecap/linejoin（含 stroke.cap/join 路径）、fill-opacity/stroke-opacity、title_size/label_size/font_pt、数字 font_weight≥600→bold、letter-spacing；工作表/自动翻译候选包含 `<text>` 元素，可用 `tag=text` + label 选择器落实文字类对象规则。
+27. v3.4.1 视觉 QA：新增 `labels_missing`（inventory 标签未逐字出现在输出 `<text>`）、`svg_unreadable`、复杂 SVG 特性警告（use/symbol/marker/clipPath/mask/pattern/textPath/foreignObject）与 stdlib 复杂特性回退警告；这些不替代 C2/C1，但会先暴露问题。
+28. v3.4.1 渲染与审计：`restyle_series_svg.py` 按 style_config.stroke 的 cap/join 为所有描边元素设 `stroke-linecap/stroke-linejoin`（custom_rules 可覆盖）；`svg_css.audit_dialect` 新增 textPath/foreignObject/nested_svg/rotate_transform 计数与警告。
+29. Path B 形状/箭头：`svg_from_inventory.py` 支持 rect/rounded/pill/circle/ellipse/diamond/hexagon/parallelogram/cylinder/document，连线按节点边界交点与方向单位向量生成几何箭头；箭头颜色优先 palette.object_colors.arrow，避免与 C3/C12 冲突。
 
 ## 诚实性清单（交付前逐条自检）
 

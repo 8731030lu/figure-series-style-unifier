@@ -201,11 +201,16 @@ def audit_dialect(root):
     """Count SVG dialect features needing review."""
     counts = {"use": 0, "symbol": 0, "marker": 0, "clipPath": 0, "mask": 0,
               "pattern": 0, "tspan": 0, "image": 0, "data_uri_image": 0,
-              "external_image": 0, "filter_defs": 0, "gradient_defs": 0}
+              "external_image": 0, "filter_defs": 0, "gradient_defs": 0,
+              "textPath": 0, "foreignObject": 0, "nested_svg": 0, "rotate_transform": 0}
     for el in root.iter():
         tag = local(el.tag)
         if tag in counts:
             counts[tag] += 1
+        if tag == "svg" and el is not root:
+            counts["nested_svg"] += 1
+        if "rotate(" in str(el.get("transform") or ""):
+            counts["rotate_transform"] += 1
         if tag == "image":
             href = el.get("href") or el.get("{http://www.w3.org/1999/xlink}href") or el.get("xlink:href") or ""
             if href.startswith("data:"):
@@ -217,7 +222,8 @@ def audit_dialect(root):
         if tag in ("linearGradient", "radialGradient"):
             counts["gradient_defs"] += 1
     counts["warnings"] = []
-    for k in ("use", "symbol", "marker", "clipPath", "mask", "pattern", "tspan", "external_image"):
+    for k in ("use", "symbol", "marker", "clipPath", "mask", "pattern", "tspan",
+              "textPath", "foreignObject", "nested_svg", "rotate_transform", "external_image"):
         if counts.get(k):
-            counts["warnings"].append(f"{k} x{counts[k]} present (not rewritten by deterministic restyle; review in final SVG)")
+            counts["warnings"].append(f"{k} x{counts[k]} present (not fully rewritten by deterministic restyle; review in final SVG)")
     return counts

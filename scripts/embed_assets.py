@@ -182,17 +182,23 @@ def element_bbox(el):
 
 
 def rects_with_labels(root):
-    """Return list of {x,y,w,h,label} associating each non-bg rect with nearby text."""
+    """Return list of label-bearing object boxes {x,y,w,h,label,shape}."""
     vb = parse_viewbox(root)
     rects, texts = [], []
     for el in root.iter():
         tag = local(el.tag)
-        if tag == "rect" and el.get("class") != "background":
+        if tag in ("rect", "circle", "ellipse", "polygon", "polyline"):
+            if tag == "rect" and el.get("class") == "background":
+                continue
             b = element_bbox(el)
-            if b:
-                x1, y1, x2, y2 = b
-                if not (x1 <= vb[0] and y1 <= vb[1] and (x2 - x1) >= vb[2] * 0.95 and (y2 - y1) >= vb[3] * 0.95):
-                    rects.append({"x": x1, "y": y1, "w": x2 - x1, "h": y2 - y1, "label": ""})
+            if not b:
+                continue
+            x1, y1, x2, y2 = b
+            if (x1 <= vb[0] and y1 <= vb[1] and (x2 - x1) >= vb[2] * 0.95
+                    and (y2 - y1) >= vb[3] * 0.95):
+                continue
+            rects.append({"x": x1, "y": y1, "w": x2 - x1, "h": y2 - y1,
+                          "label": "", "shape": tag})
         elif tag == "text":
             t = "".join(el.itertext()).strip()
             if t:
@@ -205,7 +211,7 @@ def rects_with_labels(root):
     for tx, ty, t in texts:
         best = None
         for r in rects:
-            if r["x"] <= tx <= r["x"] + r["w"] and r["y"] <= ty <= r["y"] + r["h"] + 12:
+            if r["x"] - 4 <= tx <= r["x"] + r["w"] + 4 and r["y"] <= ty <= r["y"] + r["h"] + 14:
                 area = r["w"] * r["h"]
                 if best is None or area < best[0]:
                     best = (area, r)
@@ -278,6 +284,46 @@ def token_match(asset_id, label):
         if tok in lab_raw or (len(tok) >= 4 and len(lab_compact) >= 4 and tok[:4] == lab_compact[:4]):
             return True
     return False
+
+
+def asset_meta_text(path, cache):
+    """Extract title/desc/aria-label hints from an asset SVG (cached)."""
+    if not path or path in cache:
+        return cache.get(path, "")
+    text = ""
+    if path.lower().endswith(".svg"):
+        try:
+            root = ET.parse(path).getroot()
+            parts = []
+            for el in root.iter():
+                tag = local(el.tag)
+                if tag in ("title", "desc"):
+                    parts.append("".join(el.itertext()).strip())
+                for a in ("aria-label", "id", "class"):
+                    v = el.get(a)
+                    if v:
+                        parts.append(v)
+            text = " ".join(p for p in parts if p)
+        except Exception:
+            text = ""
+    cache[path] = text
+    return text
+
+
+def semantic_label_match(asset_id, entry, label, source_path, meta_cache):
+    """Return match source ('id'/'source-stem'/'asset-metadata') or ''."""
+    if not label:
+        return ""
+    if token_match(asset_id, label):
+        return "id"
+    sf = entry.get("source_file") if isinstance(entry, dict) else ""
+    stem = stem_of(sf or "")
+    if stem and stem.lower() != str(asset_id).lower() and token_match(stem, label):
+        return "source-stem"
+    meta = asset_meta_text(source_path, meta_cache)
+    if meta and token_match(meta, label):
+        return "asset-metadata"
+    return ""
 
 
 # ---------- collision-aware placement helpers ----------
@@ -416,6 +462,8 @@ def main():
     missing = []
     placements = []
     embedded_ids = set()
+    asset_warnings = []
+    meta_cache = {}
 
     # collect existing data-asset marks
     def existing_marks():
@@ -547,13 +595,14 @@ def main():
                 place = {"mode": "explicit-placement", "corner": explicit, "x": ex, "y": ey,
                          "w": size, "h": size}
             if place is None:
-                # a) node-label match rect: collision-aware inside the node box
+                # a) node-label match among all label-bearing object shapes
                 candidates = []
                 for r in rects:
-                    if token_match(aid, r.get("label", "")):
-                        candidates.append(r)
+                    msrc = semantic_label_match(aid, e, r.get("label", ""), p, meta_cache)
+                    if msrc:
+                        candidates.append((r, msrc))
                 if candidates:
-                    r = min(candidates, key=lambda rr: rr["w"] * rr["h"])
+                    r, match_src = min(candidates, key=lambda rr: rr[0]["w"] * rr[0]["h"])
                     sz = min(max(min(r["w"] * 0.22, r["h"] * 0.42), 20.0), 64.0)
                     pad = 6.0
                     cand_pos = [
@@ -570,6 +619,8 @@ def main():
                     place = {"mode": "node-label", "position": best[2],
                              "x": best[3], "y": best[4], "w": sz, "h": sz,
                              "matched_label": r.get("label", ""),
+                             "semantic_match": True,
+                             "semantic_source": match_src,
                              "text_overlap": round(best[0], 2)}
                 elif assigned and fid in assigned:
                     # b) consistent canvas corner, collision-aware (fixed priority on ties)
@@ -580,7 +631,11 @@ def main():
                     best = min(scored, key=lambda t: (t[0], t[1]))
                     place = {"mode": "consistent-corner", "corner": best[2],
                              "x": best[3], "y": best[4], "w": size, "h": size,
+                             "semantic_match": False,
+                             "semantic_source": "canvas-corner",
                              "text_overlap": round(best[0], 2)}
+                    asset_warnings.append(
+                        f"asset {aid}: no label semantic match; placed at {best[2]} corner of {fid}")
             if place is None:
                 # not assigned to this figure: skip silently
                 continue
@@ -601,7 +656,8 @@ def main():
 
     if report_path:
         data = {"figure_id": fid, "svg": svg_path, "embedded_count": changed,
-                "embedded_assets": sorted(embedded_ids), "placements": placements, "missing": missing}
+                "embedded_assets": sorted(embedded_ids), "placements": placements,
+                "missing": missing, "warnings": asset_warnings}
         with open(report_path, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
 

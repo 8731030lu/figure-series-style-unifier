@@ -78,6 +78,25 @@ def figure_candidates(svg_path, max_elements=80):
     labels = [ti["text"] for ti in t_items]
     for el in iter_figure_elements(root):
         tag = local(el.tag)
+        if tag == "text":
+            t = text_content(el)
+            if not t:
+                continue
+            bb = element_bbox(el)
+            if not bb:
+                continue
+            w = bb[2] - bb[0]
+            h = bb[3] - bb[1]
+            candidates.append({"tag": "text",
+                               "id": el.get("id") or "",
+                               "class": el.get("class") or "",
+                               "data_role": el.get("data-role") or "",
+                               "aria_label": el.get("aria-label") or "",
+                               "bbox": [round(bb[0], 1), round(bb[1], 1), round(w, 1), round(h, 1)],
+                               "labels_inside": [t]})
+            if len(candidates) >= max_elements:
+                break
+            continue
         if tag not in SHP and tag != "g":
             continue
         bb = element_bbox(el)

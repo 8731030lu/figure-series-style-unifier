@@ -150,12 +150,17 @@ def resolve_roles(cfg):
         rx = float(rules.get("box", {}).get("rx")) if isinstance(rules.get("box"), dict) else None
     except (TypeError, ValueError):
         rx = None
+    cap = str(stroke.get("cap") or "").strip().lower()
+    join = str(stroke.get("join") or "").strip().lower()
+    cap = cap if cap in ("round", "square", "butt") else ""
+    join = join if join in ("round", "bevel", "miter") else ""
     return {
         "bg": bg, "text": text,
         "box_fill": box_fill, "box_stroke": box_stroke,
         "circle_fill": circle_fill, "circle_stroke": circle_stroke,
         "connector": connector, "icon_fill": icon_fill, "icon_stroke": icon_stroke,
         "family": family, "stroke_width": sw, "rx": rx,
+        "linecap": cap, "linejoin": join,
     }
 
 
@@ -604,6 +609,26 @@ def restyle_svg(path, cfg, roles, palette_set, color_map, explicit, fid=None, ru
         audit["warnings"].append(
             f"marker arrowheads: {arrowheads} marker-start/end attribute(s) converted to explicit "
             f"arrow polygon(s) (data-rule-overlay=arrowhead); review marker defs in SVG")
+
+    # 2c) global stroke cap/join consistency from style_config.stroke (base layer;
+    #     object-specific custom_rules below may override targeted elements)
+    if roles.get("linecap") or roles.get("linejoin"):
+        for el in root.iter():
+            tag = local(el.tag)
+            if tag in ("defs", "marker", "symbol", "clipPath", "mask", "pattern",
+                       "linearGradient", "radialGradient", "style", "title", "desc"):
+                continue
+            stroke_val = el.get("stroke") or style_get(el, "stroke")
+            if not stroke_val or str(stroke_val).strip().lower() == "none":
+                continue
+            if roles.get("linecap"):
+                el.set("stroke-linecap", roles["linecap"])
+                if style_get(el, "stroke-linecap") is not None:
+                    style_set(el, "stroke-linecap", roles["linecap"])
+            if roles.get("linejoin"):
+                el.set("stroke-linejoin", roles["linejoin"])
+                if style_get(el, "stroke-linejoin") is not None:
+                    style_set(el, "stroke-linejoin", roles["linejoin"])
 
     # 3) declarative custom_rules (canonical layer for object-specific rules)
     rule_stats = []

@@ -16,6 +16,7 @@ error-level issues remain, 1 otherwise.
 import json
 import os
 import sys
+import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -26,6 +27,34 @@ import verify_figures as vf  # noqa: E402
 
 def has_non_ascii(texts):
     return any(any(ord(ch) > 127 for ch in str(t)) for t in texts)
+
+
+def local_tag(tag):
+    return tag.split("}", 1)[-1] if "}" in tag else tag
+
+
+def svg_content_audit(svg_path, labels):
+    """Return (texts, missing_labels, feature_warnings) for an output SVG."""
+    try:
+        root = ET.parse(svg_path).getroot()
+    except Exception as e:
+        return None, [], [f"SVG parse error: {e}"]
+    texts = []
+    features = {}
+    for el in root.iter():
+        tag = local_tag(el.tag)
+        if tag == "text":
+            texts.append("".join(el.itertext()).strip())
+        if tag in ("use", "symbol", "marker", "clipPath", "mask", "pattern",
+                   "textPath", "foreignObject"):
+            features[tag] = features.get(tag, 0) + 1
+    norm_texts = {t.strip() for t in texts if t.strip()}
+    missing = [str(lab) for lab in labels or [] if str(lab).strip()
+               and str(lab).strip() not in norm_texts]
+    fwarn = [f"{k} x{v} present; review visual fidelity" for k, v in sorted(features.items())]
+    if not texts and labels:
+        fwarn.append("SVG contains no <text> elements while inventory has labels")
+    return texts, missing, fwarn
 
 
 def inspect_png(png_path, allowed, bg_rgb=(255, 255, 255), step=4):
@@ -137,6 +166,17 @@ def main():
                  "issues": [], "warnings": []}
         if not os.path.exists(svg_path):
             finfo["issues"].append({"level": "error", "code": "svg_missing", "detail": svg_path})
+        else:
+            texts, missing_l, feature_warns = svg_content_audit(svg_path, fig.get("labels") or [])
+            if texts is None:
+                finfo["issues"].append({"level": "error", "code": "svg_unreadable",
+                                        "detail": feature_warns[0] if feature_warns else "SVG parse error"})
+                feature_warns = []
+            elif missing_l:
+                finfo["issues"].append({"level": "error", "code": "labels_missing",
+                                        "detail": f"{len(missing_l)} label(s) not found as <text>: {missing_l[:6]}"})
+            for fw in feature_warns:
+                finfo["warnings"].append({"level": "warn", "code": "svg_feature", "detail": fw})
         if not os.path.exists(png_path):
             finfo["issues"].append({"level": "error", "code": "png_missing", "detail": png_path})
         else:
@@ -189,6 +229,12 @@ def main():
         aud = audit_by_fig.get(fid) or {}
         for aw in aud.get("warnings") or []:
             finfo["warnings"].append({"level": "warn", "code": "svg_audit", "detail": aw})
+        if rep.get("backend") == "stdlib" and any(
+                int(aud.get(k) or 0) > 0
+                for k in ("use", "symbol", "marker", "clipPath", "mask", "pattern", "tspan", "external_image")):
+            finfo["warnings"].append({
+                "level": "warn", "code": "complex_svg_stdlib_fallback",
+                "detail": "complex SVG dialect rendered by stdlib fallback; verify with vision/browser"})
         finfo["ok"] = not any(x.get("level") == "error" for x in finfo["issues"])
         if not finfo["ok"]:
             report["ok"] = False

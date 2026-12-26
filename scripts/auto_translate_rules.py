@@ -78,6 +78,9 @@ def tag_from_tokens(tokens, obj_name):
         return "polygon"
     if any(t in low for t in ("arrow", "connector", "line", "link", "箭头", "连线")):
         return "line"
+    if any(t in low for t in ("text", "title", "label", "caption", "heading", "note",
+                              "文字", "文本", "标题", "标签", "标注")):
+        return "text"
     if any(t in low for t in ("icon", "asset", "图标", "素材")):
         return "g"
     if any(t in low for t in ("box", "rect", "card", "panel", "node", "frame", "框", "节点")):
@@ -150,11 +153,27 @@ def parse_directive(path, raw_value, cfg):
                 v = v / 100.0
             elif v > 1.0:
                 v = v / 100.0
-            attrs["opacity"] = f"{v:g}"
+            if any(t in kl for t in ("fill", "填充")):
+                attrs["fill-opacity"] = f"{v:g}"
+            elif any(t in kl for t in ("stroke", "描边")):
+                attrs["stroke-opacity"] = f"{v:g}"
+            else:
+                attrs["opacity"] = f"{v:g}"
     if any(t in kl for t in ("rx", "radius", "corner", "圆角")) and "font" not in kl and nums \
             and not any(t in kl for t in ("dash", "虚线")):
         attrs["rx"] = nums[0]
         attrs["ry"] = nums[0]
+    # stroke caps / joins (mechanical SVG stroke attributes)
+    if any(t in kl for t in ("linecap", "line_cap", "strokecap", "stroke_cap", "线帽", "端点")) or \
+            (last == "cap" and "stroke" in kl):
+        m = re.search(r"\b(round|square|butt)\b", low)
+        if m:
+            attrs["stroke-linecap"] = m.group(1)
+    if any(t in kl for t in ("linejoin", "line_join", "strokejoin", "stroke_join", "线接", "连接")) or \
+            (last == "join" and "stroke" in kl):
+        m = re.search(r"\b(round|bevel|miter)\b", low)
+        if m:
+            attrs["stroke-linejoin"] = m.group(1)
 
     # ---- fill / stroke colours ----
     h = parse_hex(raw)
@@ -178,19 +197,32 @@ def parse_directive(path, raw_value, cfg):
 
     # ---- typography ----
     truthy = not re.search(r"^(false|no|none|0|off|否|不)$", low)
-    if truthy and (re.search(r"\bbold\b|粗体|加粗", low) or any(t in kl for t in ("bold", "粗体", "加粗"))):
+    if any(t in kl for t in ("font_weight", "fontweight", "font-weight", "字重")):
+        nw = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", raw)]
+        if truthy and (re.search(r"\b(bold|semibold|demibold|black|heavy)\b|粗体|加粗", low)
+                       or any(x >= 600 for x in nw)):
+            text["font-weight"] = "bold"
+        elif re.search(r"\b(normal|regular)\b|常规|正常", low):
+            text["font-weight"] = "normal"
+    elif truthy and (re.search(r"\bbold\b|粗体|加粗", low) or any(t in kl for t in ("bold", "粗体", "加粗"))):
         text["font-weight"] = "bold"
     if truthy and (re.search(r"\bitalic\b|斜体", low) or any(t in kl for t in ("italic", "斜体"))):
         text["font-style"] = "italic"
-    if any(t in kl for t in ("font_size", "fontsize", "字号")) or (last == "size" and "字体" in path):
-        if nums:
-            text["font-size"] = nums[0]
-    if any(t in kl for t in ("font_family", "fontfamily", "typeface", "字族", "字体")) and \
+    font_size_key = (any(t in kl for t in ("font_size", "fontsize", "font_pt", "text_size",
+                                           "title_size", "label_size", "字号", "字体大小"))
+                     or (last in ("size", "size_pt") and any(t in kl for t in
+                          ("font", "text", "label", "title", "字体", "文字", "标题", "标签"))))
+    if font_size_key and nums:
+        text["font-size"] = nums[0]
+    if any(t in kl for t in ("font_family", "fontfamily", "font_family_name", "typeface",
+                             "type_face", "font_name", "fontname", "字族", "字体")) and \
             not any(t in kl for t in ("size", "字号", "weight", "粗", "style", "斜")):
         m = re.search(r"['\"]([^'\"]+)['\"]", raw)
         fam = m.group(1).strip() if m else raw.strip()
         if fam and len(fam) <= 80 and not re.search(r"[{};]", fam):
             text["font-family"] = fam
+    if any(t in kl for t in ("letter_spacing", "letterspacing", "字间距", "字距")) and nums:
+        text["letter-spacing"] = nums[0]
     if any(t in kl for t in ("anchor", "align", "对齐")):
         m = re.search(r"\b(start|end|middle|left|center|centre|right)\b", low)
         if m:
@@ -222,7 +254,8 @@ def collect_candidates(inv, output_dir, cache):
                 fc = {"figure_id": fid, "labels": [], "candidates": []}
             cache[path] = fc
         for c in fc.get("candidates", []):
-            if c.get("tag") not in ("rect", "circle", "ellipse", "polygon", "polyline", "line", "path", "g"):
+            if c.get("tag") not in ("rect", "circle", "ellipse", "polygon", "polyline",
+                                    "line", "path", "text", "g"):
                 continue
             if c.get("tag") == "g" and not any(c.get(k) for k in ("id", "class", "data_role", "aria_label")):
                 continue

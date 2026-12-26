@@ -1,6 +1,6 @@
 {
   "schema": "diagnostics/v3.4",
-  "note": "运行时如实填写（SKILL.md v3.4 阶段 6）：只写实际执行与实测的值，不写未执行的检查；run_case.py 会自动汇总 steps/auto_translation/visual_qa/contract_check。",
+  "note": "运行时如实填写（SKILL.md v3.4.1 阶段 6）：只写实际执行与实测的值，不写未执行的检查；run_case.py 会自动汇总 steps/auto_translation/visual_qa/contract_check。",
   "case_id": "",
   "started_at": "",
   "finished_at": "",

@@ -329,20 +329,48 @@ def main():
                 shutil.copyfile(cfg_path, os.path.join(out_dir, "style_config.json"))
                 diagnostics["phases"]["P2_style_config"] = "done"
         if raster_files:
+            tpl_inv = {
+                "case_id": diagnostics["case_id"],
+                "source_dir": series_dir,
+                "_instructions": "Fill this template with vision-inspected content; do not invent labels. "
+                                 "Replace orientation/canvas/labels/nodes/connections/assets_used; "
+                                 "then run path_b_finish.py.",
+                "figures": [
+                    {"id": os.path.splitext(os.path.basename(p))[0],
+                     "source": p,
+                     "svg": f"figures/{os.path.splitext(os.path.basename(p))[0]}.svg",
+                     "png": f"figures/{os.path.splitext(os.path.basename(p))[0]}.png",
+                     "orientation": "UNKNOWN_HORIZONTAL_OR_VERTICAL",
+                     "canvas": {"width": 0, "height": 0},
+                     "labels": [], "nodes": [], "connections": [], "assets_used": []}
+                    for p in raster_files
+                ],
+                "asset_files": {
+                    os.path.splitext(f)[0]: os.path.abspath(os.path.join(series_dir, f))
+                    for f in sorted(os.listdir(series_dir))
+                    if f.lower().endswith((".svg", ".png", ".jpg", ".jpeg"))
+                    and os.path.abspath(os.path.join(series_dir, f)) not in set(raster_files)
+                },
+            }
+            tpl_inv_path = os.path.join(work_dir, "raster_inventory_template.json")
+            write_json(tpl_inv_path, tpl_inv)
+            pbf = os.path.join(SCRIPTS, "path_b_finish.py")
             path_b = {
                 "schema": "path_b_next_steps/v1",
                 "case_id": diagnostics["case_id"],
                 "reason": "no SVG series found; raster inputs require SKILL.md Path B",
                 "raster_files": raster_files,
+                "raster_inventory_template": tpl_inv_path,
                 "style_json": diagnostics["paths"].get("style_json", ""),
                 "style_config": os.path.join(out_dir, "style_config.json") if os.path.exists(os.path.join(out_dir, "style_config.json")) else "",
                 "requirements": os.path.join(out_dir, "requirements.json") if os.path.exists(os.path.join(out_dir, "requirements.json")) else "",
                 "steps": [
-                    "1. Use the vision tool to inspect each raster figure (orientation, node count, verbatim labels, layout, assets).",
-                    "2. Write <work>/inventory.json with figures[] (id, svg, orientation, canvas, nodes, connections, labels, assets_used).",
-                    "3. Run inventory_to_prompt_spec.py <work>/inventory.json <style_config.json> <work>/prompt_spec.txt --reference <png>.",
-                    "4. With an image/edit tool follow the prompt spec; or run svg_from_inventory.py <work>/inventory.json <style_config.json> <out> as deterministic fallback.",
-                    "5. Render PNGs and run verify_figures.py + visual_qa.py; record actual method/limits in result.json notes.",
+                    "1. Use the vision tool to inspect each raster figure (orientation, canvas, node count, verbatim labels, layout, connections, assets).",
+                    f"2. Copy {tpl_inv_path} to <work>/inventory_manual.json and fill it; keep labels verbatim and never invent content.",
+                    f"3. Optional prompt spec per figure: python {SCRIPTS}/inventory_to_prompt_spec.py <work>/inventory_manual.json <out>/style_config.json <work>/prompt_<id>.txt --figure <id> --reference <raster.png>",
+                    f"4. Run: python {pbf} <work>/inventory_manual.json <out>/style_config.json <out> --work-dir <work> --source-dir {series_dir}",
+                    "5. If an image/edit tool produced PNGs, add --generated-png-dir <dir> to step 4; otherwise step 4 keeps deterministic SVG+PNG fallback.",
+                    "6. Check <out>/checks.json, visual_qa.json, diagnostics.json and result.json; record actual method/limits in result.json notes.",
                 ],
             }
             write_json(os.path.join(work_dir, "path_b_next_steps.json"), path_b)
@@ -462,6 +490,8 @@ def main():
     for er in embed_reports:
         for m in er.get("missing", []) or []:
             asset_warnings.append(f"asset not found / not embedded: {m}")
+        for ew in er.get("warnings", []) or []:
+            asset_warnings.append(str(ew))
         for pl in er.get("placements", []) or []:
             to = pl.get("text_overlap")
             if isinstance(to, (int, float)) and to > 0:
@@ -646,6 +676,17 @@ def main():
             result_obj["notes"] = base_notes + " Status partial: " + "; ".join(status_reasons) + "."
         else:
             result_obj["notes"] = base_notes
+        try:
+            if SCRIPTS not in sys.path:
+                sys.path.insert(0, SCRIPTS)
+            import build_result as br
+            result_obj["github_url"] = br.github_url_of(out_dir) or result_obj.get("github_url", "")
+            txt = br.make_summary_markdown(result_obj, out_dir, load_json(case_path, {}) or {})
+            result_obj["summary_markdown"] = txt
+            with open(os.path.join(out_dir, "summary.md"), "w", encoding="utf-8") as f:
+                f.write(txt)
+        except Exception:
+            pass
         write_json(result_path, result_obj)
     diagnostics["status"] = "completed" if not status_reasons else "partial"
     diagnostics["status_reasons"] = status_reasons
