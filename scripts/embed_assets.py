@@ -214,16 +214,68 @@ def rects_with_labels(root):
     return rects, vb
 
 
+SYNONYM_GROUPS = [
+    {"tube", "testtube", "sample", "vial", "试管", "样品"},
+    {"incubator", "culture", "oven", "chamber", "培养箱", "培养"},
+    {"reader", "plate", "microplate", "detector", "assay", "spectro", "酶标仪", "读板", "检测仪", "孔板"},
+    {"flask", "beaker", "bottle", "vessel", "烧瓶", "烧杯", "瓶"},
+    {"microscope", "scope", "显微镜"},
+    {"centrifuge", "spin", "离心机", "离心"},
+    {"pcr", "cycler", "thermal", "扩增仪"},
+    {"gel", "electrophoresis", "电泳"},
+    {"cell", "dish", "细胞", "培养皿"},
+    {"pipette", "pipet", "tip", "移液器", "移液枪", "枪头"},
+    {"dna", "helix", "核酸"},
+    {"rna", "核酸"},
+    {"protein", "enzyme", "catalyst", "蛋白", "酶", "催化剂"},
+    {"substrate", "reactant", "底物", "反应物"},
+    {"product", "output", "产物", "输出"},
+    {"antibody", "抗体"},
+    {"bacteria", "microbe", "菌"},
+    {"mouse", "animal", "小鼠", "动物"},
+]
+SYN_LOWER = [{x.lower() for x in g} for g in SYNONYM_GROUPS]
+ASSET_STOP = {"icon", "asset", "img", "image", "svg", "png", "flat", "new", "v1", "v2"}
+
+
+def _id_tokens(asset_id):
+    aid = str(asset_id or "")
+    aid = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", aid)
+    raw = [t.lower() for t in re.split(r"[^0-9A-Za-z\u4e00-\u9fff]+", aid) if t]
+    toks = [t for t in raw if len(t) >= 2 and t not in ASSET_STOP]
+    # keep joined form for camelCase ids too
+    compact = "".join(raw)
+    return toks, compact
+
+
+def _synonyms(tokens, compact):
+    out = set(tokens)
+    if compact:
+        out.add(compact)
+    for group in SYN_LOWER:
+        hit = any(t in group for t in out) or any(any(t in g or g in t for g in group) for t in tokens if len(t) >= 3)
+        if hit:
+            out |= group
+    return out
+
+
 def token_match(asset_id, label):
     if not label:
         return False
-    lab = label.lower()
-    aid = norm_id(asset_id) or asset_id.lower()
-    toks = [t for t in re.split(r"[_\-]+", aid) if len(t) >= 3]
-    for tok in toks:
-        if tok in lab or lab in tok:
+    lab_raw = str(label).lower()
+    lab_compact = re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]+", "", lab_raw)
+    toks, compact = _id_tokens(asset_id)
+    sem = _synonyms(toks, compact)
+    for tok in sem:
+        if len(tok) >= 2 and (tok in lab_raw or tok in lab_compact):
             return True
-        if len(tok) >= 4 and len(lab) >= 4 and tok[:4] == lab[:4]:
+    # reverse direction: a meaningful label word contained in the asset id
+    lab_words = [w for w in re.split(r"[^0-9A-Za-z\u4e00-\u9fff]+", lab_raw) if len(w) >= 3]
+    for w in lab_words:
+        if w in compact or any(w in s or s in w for s in sem if len(s) >= 3):
+            return True
+    for tok in toks:
+        if tok in lab_raw or (len(tok) >= 4 and len(lab_compact) >= 4 and tok[:4] == lab_compact[:4]):
             return True
     return False
 

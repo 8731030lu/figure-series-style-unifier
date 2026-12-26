@@ -1,4 +1,4 @@
-# SUBMISSION.md — 科研绘图｜系列图的素材与风格统一（v3.3）
+# SUBMISSION.md — 科研绘图｜系列图的素材与风格统一（v3.4）
 
 ## 好任务
 
@@ -7,9 +7,25 @@
 - 已知输入结构（来自公开 manifest 的四个案例 01-01…01-04）：`/input/case.json` + `/input/task.md`；`/input/inputs/series/series_a.svg, series_b.svg[, series_c.svg]`；`style.json`（4/4 都有）；01-03 另有 `assets_map.json` + `sample_tube.svg / incubator.svg / plate_reader.svg`；01-04 另有 `terms.csv`。
 - 期望产出：风格统一后的系列图稿（可编辑 SVG + PNG 预览）、可复用的 `style_config.json` 与 `asset_map.json`、符合 `output_contract` 的 `result.json`（含 `case_id` 与全部必填字段）。
 - 明确不处理：实拍照片级修图、3D 场景重建、以“顶刊风格/去 AI 味”为唯一目标的自由重绘、以及任何需要自行创造科学内容的场景；不可辨认内容只如实标记。
-- 为什么值得做：系列图一致性是论文与汇报配图的常见人工负担。v3 系列把“内容保真”与“风格统一”交给确定性矢量处理——直接改写输入 SVG 的样式层，几何/坐标/文字/节点数原样保留；style.json 规则经覆盖账本逐条落实，未知字段强制闭环（C14），可翻译为声明式 `custom_rules`（含 `shape` 动作）并由 C13 验证；素材以给定 SVG 原文件嵌入并按碰撞评分自动定位；PNG 由独立渲染器产出。v3.3 进一步提供受限规则翻译工作表、系统 FreeType/纯 Python TrueType 真字形 stdlib 渲染、CSS `<style>` 内联与方言审计。
+- 为什么值得做：系列图一致性是论文与汇报配图的常见人工负担。v3 系列把“内容保真”与“风格统一”交给确定性矢量处理——直接改写输入 SVG 的样式层，几何/坐标/文字/节点数原样保留；style.json 规则经覆盖账本逐条落实，未知字段强制闭环（C14），可翻译为声明式 `custom_rules`（含 `shape` 动作）并由 C13 验证；素材以给定 SVG 原文件嵌入并按碰撞评分自动定位；PNG 由独立渲染器产出。v3.3 进一步提供受限规则翻译工作表、系统 FreeType/纯 Python TrueType 真字形 stdlib 渲染、CSS `<style>` 内联与方言审计；v3.4 提供单入口 `run_case.py`、确定性自动规则翻译、对象专属作用域修复、`visual_qa.py` 后验、契约/结果别名回填、位图提示词兜底与箭头画法统一。
 
 ## 好作品
+
+入口 `SKILL.md`（v3.4 约 15 KB）定义“黄金路径 + 阶段要点 + 路径 B + 边界”，默认一条命令：
+
+```bash
+SKILL_DIR=/skills/weekly-skill
+python "$SKILL_DIR/scripts/run_case.py" /input /app/work /app/output
+```
+
+- **单入口编排（v3.4 P0）**：`run_case.py` 从任意 cwd 按脚本绝对路径依次执行 `inspect_case → extract_requirements → build_style_config → normalize_assets_map → auto_translate_rules → restyle_series_svg → embed_assets → render_svg_png → verify_figures → visual_qa → diagnostics → build_result`，输出全部交付物；无把握的 UNMAPPED 自动生成工作表并计入 warnings，不会静默猜测。
+- **自动翻译与对象专属作用域（v3.4 P1）**：`auto_translate_rules.py` 将 dash/stroke_width/opacity/rx/fill/stroke/hex/角色色/bold/italic/font_size/font_family/text_anchor/6 种 shape 翻译为 `custom_rules`（`source_path` 溯源、token 匹配 id/class/aria_label/标签），documentation 键自动 ignored。`build_style_config.py` 对 `object_specific` 子树按叶子记 UNMAPPED，不再误合并进全局 `object_rules`；`verify_figures.py` C12 对 style.json 对象专属覆盖产生的线宽/rx/字体例外放行，避免合法覆盖被误判。
+- **后验视觉 QA（v3.4 P1）**：`visual_qa.py` 逐图解码 PNG，检查存在/可读、像素调色板比例、空白、内容 bbox/边距、朝向、系列画幅一致性；读取 render 报告检测占位框（非 ASCII 标签时升级 error）与 svg_audit 警告，写 `visual_qa.json`。
+- **契约与结果回填（v3.4 P1）**：`extract_requirements.py` 递归提取 output_contract 必填字段/必需文件/格式与 task.md 约束行/文件提及，写 `requirements.json`；`build_result.py` 按别名回填 `figures_svg/figures_png/verification_report/diagnostics_report` 等；`diagnostics.json.contract_check` 列出缺失字段/文件，未匹配项如实报告（如 `summary_markdown` 保留 missing）。
+- **位图/新图与素材匹配（v3.4 P1）**：`inventory_to_prompt_spec.py` 从 inventory+style_config 机械生成 STYLE BLOCK + CONTENT SPEC（标签逐字）；`embed_assets.py` token 匹配支持 camelCase 拆分、中英文同义词与反向匹配，run_case 记录素材缺失/压字 warnings。
+- **箭头画法统一（v3.4 P1）**：`restyle_series_svg.py` 将 `marker-start/end` 转成一致尺寸显式多边形箭头（`data-rule-overlay="arrowhead"`，C1 不计，PNG 可渲染），记录 `arrowheads_created`。
+
+### 分阶段设计
 
 入口 `SKILL.md` 定义“输入目录速查 + 阶段 0–6”的执行规程：
 
@@ -26,15 +42,15 @@
   - **生图回退**：仅当所有本地后端失败时才用生图模型；`svg_to_prompt_spec.py` 从最终 SVG 机械生成 STYLE BLOCK + CONTENT SPEC（节点 bbox/填充/描边、逐字标签、连线端点/颜色、素材 transform、参考图路径与严格保留指令）；notes 如实注明来源与限制。
   - **路径 B（位图输入/新增/替换图）**：保留 STYLE BLOCK + CONTENT SPEC + 参考图编辑 + `svg_from_inventory.py` 兜底。
 - **阶段 5 定量校验**：`verify_figures.py` C1 节点数（嵌入素材内部图元、外部 `<image>`、定义容器与 `data-rule-overlay` 不计）、C2 标签逐字、C3 配色、C4 字体、C5 素材位置/次数（人工核对 placements）、C6 PNG 头部与朝向、C9 PNG 像素级配色（stdlib 解码，支持 8-bit 灰/RGB/RGBA/调色板 PNG，其余 SKIP）、C8 系列颜色并集（含素材原色）、C10 术语覆盖、C11 素材覆盖（canonical 映射逐图 + 系列级）、**C12 style.json 严格合规**、**C13 custom_rules 生效（含 shape overlay 校验）**、**C14 UNMAPPED 闭环（needs_redraw 视为未解决）**；C2v/C6v 视觉复核。
-- **阶段 6 交付**：`build_result.py` 组装 result.json；交付 `figures/*.svg|png`、`style_config.json`、`asset_map.json`、`checks.json`、`diagnostics.json`（含 tool_inventory 摘要、coverage_summary、unmapped handling/worksheet、custom_rules 命中、render/embed reports、svg_audit 摘要）；notes 如实记录来源与限制。
+- **阶段 6 交付**：`build_result.py` 按别名回填 result.json；`run_case.py` 在 diagnostics 中对齐模板字段（environment/phases/style_coverage/svg_audit/budget/notes）并做契约核对；verify 失败、`visual_qa` error、必需文件/必填字段缺失时 result status=partial 并写 `status_reasons`；交付 `figures/*.svg|png`、`style_config.json`、`asset_map.json`、`checks.json`、`visual_qa.json`、`requirements.json`、`diagnostics.json`；notes 如实记录来源与限制。
 - **预算硬线**：确定性路径 0 模型请求；PNG 每图至多重生成 2 次；第 20 次模型请求后禁止重生成；总请求 ≤64。
-- **版本演进**：v3（SVG 就地重绘）→ v3.1（覆盖账本、C12、assets 归一化、probe_env、内置 matplotlib/Pillow、自动放置）→ v3.2（custom_rules/C13、unmapped_resolution/C14、纯标准库 PNG 后端、svg_to_prompt_spec、碰撞规避与显式 placement、probe 扩展与 fuzz/复杂夹具测试）→ v3.3（规则翻译工作表、stdlib 真字形 FreeType/纯 Python TTF、CSS 内联与方言审计、shape 动作、定义容器计数一致性修复、selfcheck4）。
+- **版本演进**：v3（SVG 就地重绘）→ v3.1（覆盖账本、C12、assets 归一化、probe_env、内置 matplotlib/Pillow、自动放置）→ v3.2（custom_rules/C13、unmapped_resolution/C14、纯标准库 PNG 后端、svg_to_prompt_spec、碰撞规避与显式 placement、probe 扩展与 fuzz/复杂夹具测试）→ v3.3（规则翻译工作表、stdlib 真字形 FreeType/纯 Python TTF、CSS 内联与方言审计、shape 动作、定义容器计数一致性修复、selfcheck4；平台评分 76.25）→ v3.4（run_case 单入口、auto_translate_rules、object_specific 作用域修复、visual_qa、requirements/build_result 别名、inventory_to_prompt_spec、素材同义词、箭头统一、selfcheck5）。
 
 复用方式：新案例重跑流水线；增补/替换图稿沿用既有 style_config/asset_map，仅增改相应条目。判定细则、已知坑与诚实性清单见 `docs/consistency_checklist.md`。包内全部为文本文件，不含凭证。
 
 ## 好效果
 
-### 1. 专项与随机回归（`selfcheck3/` + `selfcheck4/`，全部本地实测）
+### 1. 专项与随机回归（`selfcheck3/` + `selfcheck4/` + `selfcheck5/`，全部本地实测）
 
 - **schema 手工变体全部 PASS**：style.json 8 种（扁平键、中文键、嵌套 object_rules、rgb/简写 HEX、列表 palette、color_map、布尔字符串、角色字典）；assets_map 6 种；自动放置 3 种模式（节点标签、一致角落、id 替换）。
 - **schema fuzz 全部 PASS**：24 组随机 style.json 构建（四种语法族 + 未知 `object_specific` 字段）——覆盖账本完整、UNMAPPED 全部进入 `unmapped_resolution` 且带 suggestion、严格色集包含 style 全部 HEX、字体/线宽/rx/阴影期望一致；其中 6 组跑完整 restyle+verify（模拟 Agent 填写 handling 后 rc=0、C12=True）。
@@ -45,6 +61,19 @@
   - stdlib 文字引擎（6 项）：`freetype` 与 `ttf_raster` 两引擎各自渲染 9 个中文/中英混排字形 → 均 `real_glyphs=9, placeholder_glyphs=0`、无告警、C9 像素调色板 1.000；`--font-file` 生效；`SVG2PNG_TEXT_ENGINE=bitmap` 与 `--no-cjk-font` 仍正确回退占位框并产生 WARN；`probe_env` 报告 `freetype.available=true` 与 `stdlib_text_engines=['freetype','ttf_raster','bitmap_ascii_plus_boxes']`。
   - CSS/审计（2 项）：夹具含 4 条 CSS 规则（class/id/不支持子组合器）与 1 条 `@media`、`<symbol>/<marker>/<use>`；restyle 后 `<style>` 移除、紫色/红/绿原 CSS 色均未残留；审计记录 `css_rules=4, applied=3, skipped=1, skipped_selectors=['.bad > rect'], at_rules_skipped=1, declarations_inlined=7, use=1, symbol=1, marker=1`；verify rc=0、C12=True。
   - shape 动作（2 项）：`cylinder/document/parallelogram/hexagon/diamond/pill` 6 种全部生成 overlay+隐藏原矩形，verify rc=0、C12/C13=True；反例（circle 目标）C13=False、verify rc=1。
+- **v3.4 专项（`selfcheck5/run_selfcheck5.py`，41/41 PASS）**：
+  - 单入口/布局（9 项）：01-01/01-03/01-04 从临时 cwd 跑 `run_case.py --render-backend stdlib`，全部 rc=0、verify ALL PASS、visual_qa ok、result status=completed、diagnostics/v3.4 与全套交付物；01-03 嵌入 3 素材；01-04 FreeType `real_glyphs=9, placeholder_glyphs=0`；模拟 Harness 复制 Skill 到 `skills/weekly-skill` 从 `app/work` 跑通 01-02，`probe_env` 正常。
+  - 自动翻译（7 项）：10 个对象专属叶子 → 9 条 `custom_rules` + 1 条 documentation ignored，0 unresolved；全局 `object_rules.box.rx` 保持 6（对象专属 12 未泄漏），输出同时含 rx=6 与 rx=12、对象专属 fill/stroke-width 生效；verify ALL PASS 且 C12/C13/C14 全 True；`shape=diamond` 自动规则生成 overlay 且 C13 PASS。
+  - 保护/QA/契约/兜底（8 项）：无匹配对象 `mystery_widget.dash` 不猜 → auto_rules=0、unresolved=1、生成 worksheet、C14 FAIL、result status=partial；`visual_qa` 分别检出 blank_png、palette_drift（ratio 0.0）、placeholder_glyphs（CJK 标签升级 error）并 rc=1；契约测试提取 10 字段/5 文件/`task.md` 约束，result 回填 `figures_svg/figures_png/verification_report/diagnostics_report`，如实保留 `summary_markdown` 缺失，diagnostics 报 `missing_optional.json`；`inventory_to_prompt_spec` 输出含 STYLE BLOCK/CONTENT SPEC 与 4 个逐字中文标签；`marker-end` 转 1 个 `data-rule-overlay="arrowhead"` 多边形且 verify ALL PASS。
+  - 包健康（4 项）：SKILL.md 约 15.2 KB；全部脚本可编译；模板 JSON 有效；包内无 token 字符串。
+  - 耗时（本机 stdlib 强制）：首次冷启动 01-01 7.4 s、01-03 8.4 s、01-04 11.1 s、auto_case 9.4 s；再次运行 2.7–3.0 s/案例（仍远低于 900 s）。
+- **v3.4 提交前加固（`selfcheck6/run_selfcheck6.py`，11/11 PASS）**：
+  - diagnostics 模板对齐（environment/phases/style_coverage/svg_audit/budget/notes/started_at/finished_at）且干净案例 status=completed；
+  - 非标准契约变体（deliverables dict/list、properties、中文键）均正确提取字段与必需文件；
+  - 中文对象属性（虚线/填充色/线宽/加粗/斜体/字号）→ 6 条自动规则、C12/C13/C14 全 True；
+  - assets_map 嵌套变体端到端 mapping=3/all_pass；`asset_consistency_warnings` 对空 mapping 与缺失 asset 给出明确 warning；
+  - raster-only 输入 `run_case.py` rc=2，写 `path_b_next_steps.json`/style_config/requirements 并保留清晰诊断；随后手工 inventory → `inventory_to_prompt_spec.py` → `svg_from_inventory.py` → stdlib render → `visual_qa.py` 全通过（SVG 含真实 `<text>`、无 `<image>`）；
+  - POSIX 静态审计：无 `os.startfile`/powershell/cmd 硬编码，probe/render 均含 Linux 字体与浏览器路径分支；全部脚本可编译。
 
 ### 2. 4 个合成案例完整流水线（`run_selfcheck3.py`）
 
@@ -59,8 +88,8 @@
 
 ### 3. 已知限制（如实说明）
 
-1. 自检样例为合成 fixture，真实隐藏案例的 `style.json` / `assets_map.json` 具体 schema 未公开；v3.3 用覆盖账本 + 工作表、C13/C14 强制闭环、8+6 手工变体 + 24 组 fuzz + 复杂夹具 + selfcheck4 降低风险，但超出 canonical、custom_rules 属性词表与 shape 动作（仅 rect 目标、示意多边形近似）的“非属性类画法”（如特定剖面/视角/构图重排、任意自绘图标换形）仍须运行时 Agent 手工落实并在 C14/diagnostics 记录或标 `needs_redraw`；
+1. 自检样例为合成 fixture，真实隐藏案例的 `style.json` / `assets_map.json` 具体 schema 未公开；v3.4 用覆盖账本 + 自动翻译/工作表、C13/C14 强制闭环、8+6 手工变体 + 24 组 fuzz + 复杂夹具 + selfcheck4/5 降低风险，但超出 canonical / auto_translate / custom_rules 属性词表与 shape 动作（仅 rect 目标、示意多边形近似）的“非属性类画法”（如特定剖面/视角/构图重排、任意自绘图标换形）仍须运行时 Agent 手工落实并在 C14/diagnostics 记录或标 `needs_redraw`；auto_translate 对无正向 token 匹配的对象保守留 unresolved 交工作表；
 2. CSS `<style>` 仅支持 tag/`.class`/`#id` 复合选择器与有限属性词表，后代/子组合器与 `@media` 会被移除并记审计警告，不会静默保留旧样式；
 3. 纯标准库 PNG 后端已能在本机用 FreeType 与纯 Python TTF 解析器渲染真实中文（实测 1.000 调色板、0 占位框），但若运行环境既无 FreeType 动态库又只有 CFF/OTTO 字体，`ttf_raster.py` 不支持 CFF，会回退占位框并 WARN（notes 必须注明）；仍应优先使用浏览器/matplotlib/Pillow；
 4. 只有全部本地后端异常失败时才回退 `svg_to_prompt_spec.py` + 生图模型；
-5. 平台端 v3.3 尚未提交实测，不声称任何新分数（历史提交：v1 74.25、v2 74.0）；GitHub 仓库仍为 v1 内容。
+5. 平台端 v3.3 已提交并得 76.25（attempt 172202，harbor_errors=0，平台仅返回总分、无分项）；v3.4 仅本地完成 P0/P1 实现与 selfcheck5，尚未提交平台、未更新 GitHub（历史提交：v1 74.25、v2 74.0、v3.3 76.25）；GitHub 仓库当前为 v3.3（commit 5a400f26…）。

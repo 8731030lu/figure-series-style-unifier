@@ -256,9 +256,35 @@ def main():
         "candidate_paths": {"figures": figures, "assets": assets, "style": style, "mapping": mapping, "contract": contract},
     }
 
-    series_dir = os.path.join(os.path.dirname(case_path), "inputs", "series")
+    base_dir = os.path.dirname(os.path.abspath(case_path))
+    series_dir_cands = [os.path.join(base_dir, "inputs", "series"),
+                        os.path.join(base_dir, "series"),
+                        os.path.join(base_dir, "inputs"),
+                        base_dir]
+    series_dir = next((c for c in series_dir_cands if os.path.isdir(c) and
+                       any(f.lower().endswith(".svg") for f in os.listdir(c))), "")
+    if not series_dir:
+        found = []
+        for root, dirs, files in os.walk(base_dir):
+            dirs[:] = [d for d in dirs if d not in ("__pycache__", ".git")]
+            depth = os.path.relpath(root, base_dir).count(os.sep)
+            if depth > 3:
+                dirs[:] = []
+                continue
+            svgs = [f for f in files if f.lower().endswith(".svg")]
+            if svgs:
+                score = 1
+                bn = os.path.basename(root).lower()
+                if "series" in bn:
+                    score = 2
+                if any(f.startswith("series") for f in svgs):
+                    score = 3
+                found.append((score, -depth, root))
+        if found:
+            found.sort(reverse=True)
+            series_dir = found[0][2]
     inv = None
-    if os.path.isdir(series_dir):
+    if series_dir and os.path.isdir(series_dir):
         svg_files = sorted(f for f in os.listdir(series_dir) if f.lower().endswith(".svg") and f.startswith("series"))
         if not svg_files:
             svg_files = sorted(f for f in os.listdir(series_dir) if f.lower().endswith(".svg"))

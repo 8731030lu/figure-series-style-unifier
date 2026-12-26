@@ -664,6 +664,30 @@ def main():
     strict_rx = cfg.get("style_strict_rx")
     if any(v is not None for v in (strict_pal, strict_font, strict_sw, strict_rx)):
         problems = []
+        # v3.4: object-specific overrides translated into scoped custom_rules are legit
+        override_sw, override_rx, override_fonts = set(), set(), set()
+        for rule in (cfg.get("custom_rules") if isinstance(cfg.get("custom_rules"), list) else []):
+            if not isinstance(rule, dict):
+                continue
+            sp = str(rule.get("source_path") or "").lower()
+            if not any(t in sp for t in ("object_specific", "objectspecific", "override", "specific",
+                                         "per_object", "对象专属", "特定", "个别")):
+                continue
+            for field in ("attrs", "text"):
+                d = rule.get(field) if isinstance(rule.get(field), dict) else {}
+                for k, v in d.items():
+                    nk = str(k).lower().replace("_", "-")
+                    if nk in ("stroke-width", "rx", "ry"):
+                        try:
+                            fv = float(str(v).replace("px", "").strip())
+                        except (TypeError, ValueError):
+                            continue
+                        if nk == "stroke-width":
+                            override_sw.add(fv)
+                        else:
+                            override_rx.add(fv)
+                    if nk == "font-family" and isinstance(v, str):
+                        override_fonts.add(v.split(",")[0].strip().lower())
         if strict_pal:
             allowed_strict = {norm_color(x) for x in strict_pal} | {"#ffffff", "#000000"} | series_asset_colors
             walk_hex(cfg.get("asset_registry", {}), allowed_strict)
@@ -672,7 +696,7 @@ def main():
                 problems.append(f"colors outside style.json palette: {stray[:10]}")
         if strict_font:
             want_font = str(strict_font).split(",")[0].strip().lower()
-            bad_f = sorted(f for f in series_fonts_first if f != want_font)
+            bad_f = sorted(f for f in series_fonts_first if f != want_font and f not in override_fonts)
             if bad_f:
                 problems.append(f"fonts not matching style.json font {want_font}: {bad_f}")
         if strict_sw is not None:
@@ -684,7 +708,8 @@ def main():
                 bad_w = []
                 for s in series_sws:
                     try:
-                        if abs(float(s) - want_w) > 1e-6:
+                        fv = float(s)
+                        if abs(fv - want_w) > 1e-6 and not any(abs(fv - o) <= 1e-6 for o in override_sw):
                             bad_w.append(s)
                     except (TypeError, ValueError):
                         bad_w.append(s)
@@ -699,7 +724,8 @@ def main():
                 bad_r = []
                 for s in series_rxs:
                     try:
-                        if abs(float(s) - want_r) > 1e-6:
+                        fv = float(s)
+                        if abs(fv - want_r) > 1e-6 and not any(abs(fv - o) <= 1e-6 for o in override_rx):
                             bad_r.append(s)
                     except (TypeError, ValueError):
                         bad_r.append(s)

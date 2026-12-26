@@ -1,9 +1,28 @@
 {
-  "schema": "diagnostics/v3.3",
-  "note": "运行时如实填写（SKILL.md v3.3 阶段 6）：只写实际执行与实测的值，不写未执行的检查。",
+  "schema": "diagnostics/v3.4",
+  "note": "运行时如实填写（SKILL.md v3.4 阶段 6）：只写实际执行与实测的值，不写未执行的检查；run_case.py 会自动汇总 steps/auto_translation/visual_qa/contract_check。",
   "case_id": "",
   "started_at": "",
   "finished_at": "",
+  "generated_at": "",
+  "pipeline": "adaptive-or-run_case",
+  "auto_translation": {
+    "auto_rules": 0,
+    "auto_ignored": 0,
+    "left_unresolved": []
+  },
+  "visual_qa": {
+    "figures": 0,
+    "errors": 0,
+    "warnings": 0,
+    "ok": null
+  },
+  "contract_check": {
+    "required_files": 0,
+    "missing_required_files": [],
+    "mandatory_result_fields": 0,
+    "missing_result_fields": []
+  },
   "environment": {
     "python_available": false,
     "image_tool": "",

@@ -278,6 +278,132 @@ def nearest(h, palette):
 
 # ---------------- restyle one figure ----------------
 
+def _num(v, default=0.0):
+    try:
+        return float(str(v).strip().replace("px", ""))
+    except (TypeError, ValueError):
+        return default
+
+
+def _polyline_points(s):
+    nums = [float(x) for x in re.findall(r"[+-]?(?:\d+\.?\d*|\.\d+)", s or "")]
+    return [(nums[i], nums[i + 1]) for i in range(0, len(nums) - 1, 2)]
+
+
+def _path_endpoints(d):
+    """Return list of points for a path consisting only of M/L commands."""
+    toks = re.findall(r"[MLml]|[+-]?(?:\d+\.?\d*|\.\d+)", d or "")
+    pts = []
+    i = 0
+    mode = None
+    while i < len(toks):
+        t = toks[i]
+        if t in "MLml":
+            mode = t
+            i += 1
+            continue
+        if i + 1 >= len(toks):
+            break
+        try:
+            x, y = float(t), float(toks[i + 1])
+        except ValueError:
+            return []
+        pts.append((x, y))
+        i += 2
+    if len(pts) < 2 or not d or re.search(r"[CcSsQqTtAaHhVv]", d):
+        return []
+    return pts
+
+
+def _endpoints(el, tag):
+    if tag == "line":
+        return [(_num(el.get("x1")), _num(el.get("y1"))), (_num(el.get("x2")), _num(el.get("y2")))]
+    if tag == "polyline":
+        return _polyline_points(el.get("points"))
+    if tag == "path":
+        return _path_endpoints(el.get("d"))
+    return []
+
+
+def _arrow_polygon(tip, frm, length, half, role_fill):
+    dx, dy = tip[0] - frm[0], tip[1] - frm[1]
+    dist = (dx * dx + dy * dy) ** 0.5
+    if dist <= 1e-9:
+        return None
+    ux, uy = dx / dist, dy / dist
+    px, py = -uy, ux
+    bx, by = tip[0] - ux * length, tip[1] - uy * length
+    p1 = (bx + px * half, by + py * half)
+    p2 = (bx - px * half, by - py * half)
+    d = (f"M {tip[0]:.2f},{tip[1]:.2f} L {p1[0]:.2f},{p1[1]:.2f} "
+         f"L {p2[0]:.2f},{p2[1]:.2f} Z")
+    ns = "http://www.w3.org/2000/svg"
+    poly = ET.Element(f"{{{ns}}}path")
+    poly.set("d", d)
+    poly.set("fill", role_fill)
+    poly.set("stroke", "none")
+    poly.set("data-rule-overlay", "arrowhead")
+    poly.set("data-derived", "arrowhead")
+    return poly
+
+
+def convert_marker_arrowheads(root, roles):
+    """Replace marker-start/marker-end on lines/polylines/simple paths with
+    consistent explicit arrowhead paths (data-rule-overlay -> not counted by C1).
+    Returns number of converted arrowheads."""
+    marker_ids = set()
+    for el in root.iter():
+        if local(el.tag) == "marker" and el.get("id"):
+            marker_ids.add(el.get("id"))
+    if not marker_ids:
+        return 0
+    parent_map = {}
+    for p in root.iter():
+        for c in list(p):
+            parent_map[c] = p
+    stroke_w = roles.get("stroke_width") or 2.0
+    try:
+        stroke_w = float(stroke_w)
+    except (TypeError, ValueError):
+        stroke_w = 2.0
+    length = max(8.0, stroke_w * 4.0)
+    half = length * 0.42
+    count = 0
+    for el in list(root.iter()):
+        tag = local(el.tag)
+        if tag not in ("line", "polyline", "path"):
+            continue
+        me = el.get("marker-end")
+        ms = el.get("marker-start")
+        if not me and not ms:
+            continue
+        pts = _endpoints(el, tag)
+        if len(pts) < 2:
+            continue
+        parent = parent_map.get(el)
+        if parent is None:
+            continue
+        added = []
+        if me and re.search(r"url\(#", me or ""):
+            poly = _arrow_polygon(pts[-1], pts[-2], length, half, roles["connector"])
+            if poly is not None:
+                added.append(poly)
+            if el.get("marker-end") is not None:
+                del el.attrib["marker-end"]
+        if ms and re.search(r"url\(#", ms or ""):
+            poly = _arrow_polygon(pts[0], pts[1], length, half, roles["connector"])
+            if poly is not None:
+                added.append(poly)
+            if el.get("marker-start") is not None:
+                del el.attrib["marker-start"]
+        if added:
+            idx = list(parent).index(el)
+            for off, poly in enumerate(added, 1):
+                parent.insert(idx + off, poly)
+                count += 1
+    return count
+
+
 def restyle_svg(path, cfg, roles, palette_set, color_map, explicit, fid=None, rules=None):
     tree = ET.parse(path)
     root = tree.getroot()
@@ -471,6 +597,14 @@ def restyle_svg(path, cfg, roles, palette_set, color_map, explicit, fid=None, ru
         bg.set("fill", roles["bg"])
         root.insert(0, bg)
 
+    # 2b) normalise marker arrowheads into explicit polygons (consistent size/colour)
+    arrowheads = convert_marker_arrowheads(root, roles)
+    audit["arrowheads_created"] = arrowheads
+    if arrowheads:
+        audit["warnings"].append(
+            f"marker arrowheads: {arrowheads} marker-start/end attribute(s) converted to explicit "
+            f"arrow polygon(s) (data-rule-overlay=arrowhead); review marker defs in SVG")
+
     # 3) declarative custom_rules (canonical layer for object-specific rules)
     rule_stats = []
     for rule in (rules or []):
@@ -506,6 +640,7 @@ def restyle_svg(path, cfg, roles, palette_set, color_map, explicit, fid=None, ru
         "fonts_before": sorted(fonts_before),
         "fonts_after": sorted(fonts_after),
         "custom_rules": rule_stats,
+        "arrowheads_created": arrowheads,
         "svg_audit": audit,
     }
 

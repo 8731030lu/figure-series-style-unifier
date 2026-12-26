@@ -1,5 +1,5 @@
 {
-  "schema": "style_config/v3.3",
+  "schema": "style_config/v3.4",
   "note": "全系列图共用同一份样式体系；由 scripts/build_style_config.py 合并 inputs/series/style.json 生成；source_style 保留 style.json 原文，color_map 为显式旧色→新色映射；coverage/unmapped_resolution 为覆盖账本（UNMAPPED 字段需人工填写 handling，可用 make_rule_worksheet.py/apply_rule_worksheet.py 受限翻译）；custom_rules 为对象专属规则的声明式层（selector + attrs/text/shape，C13 校验）；生成提示词的 STYLE BLOCK 由本文件机械生成，禁止逐图手改。",
   "palette": {
     "background": "#FFFFFF",

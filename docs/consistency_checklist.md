@@ -1,4 +1,4 @@
-# 一致性判定细则与重试规则（v3.3）
+# 一致性判定细则与重试规则（v3.4）
 
 ## 判定细则（阶段 5 逐图执行，判定标准统一）
 
@@ -14,21 +14,22 @@
 | C8 | 系列颜色并集 | 全部 SVG 颜色并集（含嵌入素材原色）⊆ 允许色集 | 定位漂移图 → 重跑 restyle/嵌入 |
 | C10 | 术语 | terms.csv 规范术语（或映射后的新术语）全部出现在 `<text>`；inventory 的 `terms_required` 优先 | 按 terms.csv 修正标签（明确旧→新映射时可用 `--terms`） |
 | C11 | 素材覆盖 | canonical asset_map 中每个素材归属图稿均含 `data-asset="ID"`；系列级所有素材均已嵌入 | 检查 normalize 结果、占位槽/自动放置与 --asset-dir |
-| C12 | style.json 严格合规 | 仅用 style.json 派生约束：输出色 ⊆ style 全部 HEX ∪ 黑白 ∪ 素材原色；字体/线宽/rx 与 style 值一致；无 filter/渐变 | 检查 `coverage`/`UNMAPPED`；修正 style_config 或 restyle 后重跑 |
+| C12 | style.json 严格合规 | 仅用 style.json 派生约束：输出色 ⊆ style 全部 HEX ∪ 黑白 ∪ 素材原色；字体/线宽/rx 与 style 值一致（**例外**：`source_path` 含 object_specific/specific/override 等的 scoped custom_rule 所设 line width/rx/font-family 视为 style.json 对象专属覆盖，允许出现）；无 filter/渐变 | 检查 `coverage`/`UNMAPPED`；修正 style_config 或 restyle 后重跑 |
 | C13 | custom_rules 生效 | 每条启用的规则至少命中一次（figures 指定范围时每个指定图都必须命中），且命中元素的 attrs/text 与期望一致；`shape` 规则还要求对应 `data-rule-overlay` 路径存在且原 rect 已隐藏（selector 匹配非 rect 判 FAIL） | 修正 selector（tag/label_contains/class/id）或规则属性值；重跑 restyle |
-| C14 | UNMAPPED 闭环 | unmapped_resolution 每条 handling 非空；mapped_manual 有 mapped_to；custom_rule 有 rule_id；ignored_with_reason / manual_svg_edit 有说明；`needs_redraw` 视为未解决（C14 FAIL） | 逐条把 UNMAPPED 转成 canonical 字段 / custom_rules / 记录理由；或用工作表 `make_rule_worksheet.py` + `apply_rule_worksheet.py`；重跑 verify |
-| C7 | 输出契约 | output_contract 要求的全部文件存在且命名正确；result.json 必填字段齐全非空 | 补齐文件/字段后再交付 |
-| C2v/C6v | PNG 视觉复核 | 视觉工具核对标签逐字（尤其非拉丁文字）、构图朝向、节点与箭头无增删 | 视觉缺陷计入重试提示词或改用 SVG 渲染 |
+| C14 | UNMAPPED 闭环 | unmapped_resolution 每条 handling 非空；mapped_manual 有 mapped_to；custom_rule 有 rule_id；ignored_with_reason / manual_svg_edit 有说明；`needs_redraw` 视为未解决（C14 FAIL） | 逐条把 UNMAPPED 转成 canonical 字段 / custom_rules / 记录理由；自动翻译或工作表 `make_rule_worksheet.py` + `apply_rule_worksheet.py`；重跑 verify |
+| C7 | 输出契约 | output_contract 要求的全部文件存在且命名正确；result.json 必填字段齐全非空（`run_case.py` 自动提取 requirements + `diagnostics.json.contract_check` 列出缺失，不伪造） | 补齐文件/字段后再交付 |
+| C2v/C6v | PNG 视觉复核 + visual_qa | 视觉工具核对标签逐字（尤其非拉丁文字）、构图朝向、节点与箭头无增删；`visual_qa.py` 检查 PNG 存在/可读、像素调色板、空白、内容 bbox/边距、朝向、占位框、系列画幅与 audit 警告 | 视觉缺陷计入重试提示词或改用 SVG 渲染；visual_qa error 先修再交付 |
 
-## 修复与预算规则（v3.3 硬线）
+## 修复与预算规则（v3.4 硬线）
 
+- **单入口优先**：`run_case.py <case.json|input_dir> <work> <out>` 从任意 cwd 跑完整流水线，所有脚本按 Skill 目录绝对路径调用；`SKILL_DIR=/skills/weekly-skill`。`--no-auto-rules/--no-embed/--no-render` 仅用于调试；`--render-backend stdlib` 便于确定性快速复现。
 - **SVG 输入优先走确定性路径**（restyle_series_svg.py + normalize_assets_map.py + embed_assets.py，0 模型请求）：几何、坐标、文字、节点数由结构保证不变。
-- style.json 处理以**覆盖账本**为准：`UNMAPPED` 必须逐条闭环（C14）；对象专属规则优先走受限工作表（`make_rule_worksheet.py` 生成候选与建议 → 填 decision → `apply_rule_worksheet.py` 严格校验回写）翻译成 `custom_rules`（含 `shape` 动作，C13 验证）；无法声明式表达的才手改 SVG 并说明，`needs_redraw` 保持 C14 FAIL 不得伪装完成。object_rules 内只有 restyle 真正使用的字段才会被标 mapped，其余全部 UNMAPPED，杜绝“已映射但被忽略”。
-- SVG `<style>`：restyle 先内联受支持 CSS（tag/`.class`/`#id`、特异性、inline 优先）并删除 `<style>`；不支持 selector/`@media` 记入 `svg_audit.css` 警告；`use/symbol/marker/clipPath/mask/pattern/tspan/image` 等方言计数记入 `svg_audit`，出现时人工复核。
-- PNG 由 `render_svg_png.py --backend auto` 统一产出：cairosvg/CLI（含 mutool/libreoffice）→ 无头浏览器 → 内置 matplotlib → 内置 Pillow → **内置纯标准库**（Unicode 字形：FreeType via ctypes → 纯 Python `ttf_raster` → 占位框+WARN）；全部失败才用 `svg_to_prompt_spec.py` + 生图模型。每图最多重生成 2 次，第 20 次模型请求后禁止重生成。
-- 总请求 ≤64；校验优先跑脚本（不计模型请求），视觉复核只用于脚本覆盖不到的部分（非拉丁文字渲染质量、PNG 构图）；stdlib 报告 `stdlib_info.text_engine=none` 或 `placeholder_glyphs>0` 时 notes 必须注明。
+- **自动翻译 + 工作表双轨**：`auto_translate_rules.py` 在首轮前把常见机械指令（dash/stroke_width/opacity/rx/fill/stroke/bold/italic/font/ anchor/shape）翻译成 `custom_rules`；**`object_specific` 子树在 build_style_config 中一律按叶子 UNMAPPED**，避免被误合并进全局 object_rules。无正向对象 token 匹配时保守留 unresolved 并交工作表，不猜测。工作表流程：`make_rule_worksheet.py` 生成候选与建议 → 填 decision → `apply_rule_worksheet.py` 严格校验回写；无法声明式表达的才手改 SVG 并说明，`needs_redraw` 保持 C14 FAIL 不得伪装完成。
+- SVG `<style>`：restyle 先内联受支持 CSS（tag/`.class`/`#id`、特异性、inline 优先）并删除 `<style>`；不支持 selector/`@media` 记入 `svg_audit.css` 警告；`use/symbol/marker/clipPath/mask/pattern/tspan/image` 等方言计数记入 `svg_audit`，出现时人工复核。`marker-start/end` 转换为一致尺寸显式箭头路径（`data-rule-overlay="arrowhead"`，C1 不计，记录 `arrowheads_created`）。
+- PNG 由 `render_svg_png.py --backend auto` 统一产出：cairosvg/CLI（含 mutool/libreoffice）→ 无头浏览器 → 内置 matplotlib → 内置 Pillow → **内置纯标准库**（Unicode 字形：FreeType via ctypes → 纯 Python `ttf_raster` → 占位框+WARN）；全部失败才用 `svg_to_prompt_spec.py`/`inventory_to_prompt_spec.py` + 生图模型。每图最多重生成 2 次，第 20 次模型请求后禁止重生成。
+- 总请求 ≤64；校验优先跑脚本（不计模型请求），视觉复核只用于脚本覆盖不到的部分（非拉丁文字渲染质量、PNG 构图）；stdlib 报告 `stdlib_info.text_engine=none` 或 `placeholder_glyphs>0` 时 notes 必须注明。`visual_qa.py` 的 error 级问题（空白/偏色/占位框/朝向/缺文件）修完再交付。
 
-## 已知坑（v3.3 自检 + fuzz + 复杂夹具 + selfcheck4 实测）
+## 已知坑（v3.4 自检 + fuzz + 复杂夹具 + selfcheck4/5 实测）
 
 1. `inputs/series/` 同时含 `series_*.svg` 与素材 SVG——只把 `series_*.svg` 当作系列图稿；素材默认不参与配色统一（除非 style 明确 recolor）。
 2. `style.json` 形态多样：已手工回归 8 种 + **随机 fuzz 24 组构建 + 6 组完整 restyle/verify**（扁平键/中文键/嵌套 object_rules/rgb 与简写 HEX/列表 palette/color_map/布尔字符串/角色字典/含未知 object_specific 字段）。新增字段若打印 UNMAPPED，必须人工处理。
@@ -46,6 +47,15 @@
 14. `shape` 动作仅支持 `rect` 目标与 6 种示意形状（cylinder/document/parallelogram/hexagon/diamond/pill），用叠加 `<path data-rule-overlay=...>` + 原矩形 `display="none"` 实现；C1 不计 overlay，C13 校验 overlay/隐藏；selector 匹配 circle 等非 rect 会 C13 FAIL。
 15. `verify_figures.collect_svg` 与 `inspect_case.parse_series_svg` 已统一：跳过 `<defs>/<symbol>/<marker>/clipPath/mask/pattern/style/title/desc/metadata`，背景矩形要求覆盖 ≥95% 画布（避免把 `(0,0)` 小图标误判为背景）。新增 fixture 时若计数不符，先核对定义容器与背景判定。
 16. stdlib 文字引擎调试：`SVG2PNG_TEXT_ENGINE=freetype|ttf_raster|bitmap` 强制引擎，`--font-file` 指定字体，`--no-cjk-font` 模拟无字体；`probe_env.py` 报告 `freetype.available` 与 `stdlib_text_engines`。`ttf_raster.py` 支持 TTC 与 glyf 简单/复合字形，不支持 CFF/OTTO。
+17. v3.4 `object_specific`：`build_style_config.py` 现在把整个对象专属子树逐叶子记 UNMAPPED（不再把 `product_card.rx/fill` 误并入全局 `object_rules.box`），由 `auto_translate_rules.py` 翻译成带 `source_path` 的 scoped `custom_rules`；C12 允许这些来自对象专属覆盖的 line width/rx/font 例外。若自定义规则无 `source_path` 标记，则仍按严格值检查。
+18. 自动翻译的对象定位：对象名 token（去 generic 词后）只在候选的 id/class/aria_label/data_role/labels_inside 有正向匹配时才生成规则；无匹配保留 unresolved 并输出 worksheet（C14 FAIL 属如实状态）。documentation 键（note/comment/description/说明/备注）可安全 ignored_with_reason；不要把视觉规则写成 note 逃避。
+19. `visual_qa.py` 读取 render 报告 `work/render/<fid>.json` 与 `restyle_report.json`；非 ASCII 标签图若 `placeholder_glyphs>0` 或告警 placeholder boxes → error，ASCII 图为 warning；空白 PNG 判 `ink_ratio<0.002`，调色板阈值同 C9（0.95/tol 70），PNG 8-bit 非隔行才解码统计。run_case 中 QA error 不使流水线崩溃，但会写 diagnostics 警告并反映在其 summary。
+20. `run_case.py` 顺序：先写初步 diagnostics 再调 `build_result.py`，随后补上 `visual_qa`/`requirements` 指针与 `contract_check` 并更新 result.json；verify 失败会把 result status 置 `partial`。`diagnostics.json.steps` 记录每脚本 rc/尾部输出，`diagnostics.json.failures` 列非 0/1 崩溃与 verify 失败。
+21. 契约别名回填：`build_result.py` 识别 case_id/status/figures/figures_svg/figures_png/style_config/asset_map/checks/verification_report/diagnostics/visual/requirements/notes；无法映射的必填字段（如 summary_markdown）留在 `contract_fields_missing` 与 `diagnostics.contract_check.missing_result_fields`，必须人工补写而非伪造。必需文件缺失同样列出。
+22. 箭头转换：只处理 `line/polyline/仅 M/L 的 path` 上引用 `url(#...)` 的 marker-start/end（存在 marker 定义 id 时）；箭头尺寸 `max(8, 4*stroke_width)`，颜色取 connector 角色；写出带 `data-rule-overlay="arrowhead"` 的 path 并移除原 marker 属性；复杂曲线/已有多次 marker 叠加请人工视觉复核。
+23. v3.4 交付诚实性：`run_case.py` 输出模板对齐的 diagnostics（environment/phases/style_coverage/svg_audit/budget/notes）；`result.json` 仅在 verify+visual_qa+契约必需文件/必填字段全部通过时 `completed`，否则 `partial` 并写 `status_reasons`（同步写入 notes）。
+24. raster-only 输入：`run_case.py` 检测到无 SVG 的位图系列时以退出码 2 停止，写 `work/path_b_next_steps.json`、`out/style_config.json`、`out/requirements.json` 和 diagnostics（`raster_only=true`）；绝不猜测位图标签/节点。按 SKILL 路径 B 先用视觉盘点写 `inventory.json`，再 `inventory_to_prompt_spec.py` / `svg_from_inventory.py` / render / `visual_qa.py`。
+25. 素材一致性 warning：若 inventory 的 `assets_expected` 非空但 canonical mapping 为空，或部分期望 asset 未进入 mapping，`run_case.py` 会在 diagnostics warnings 明确报告，须检查 assets_map schema/normalize 结果。
 
 ## 诚实性清单（交付前逐条自检）
 

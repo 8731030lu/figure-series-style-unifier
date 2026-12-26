@@ -177,6 +177,18 @@ class Normalizer:
         self.out.setdefault("style_extra", {})[p] = value
         self.cov(path, value, None, "UNMAPPED", 0.0)
 
+    def unmapped_tree(self, path, value):
+        """Record every leaf under an object-specific block as UNMAPPED so it is
+        translated into a scoped custom_rule instead of mutating global object_rules."""
+        if isinstance(value, dict):
+            for kk, vv in value.items():
+                self.unmapped_tree(path + [kk], vv)
+        elif isinstance(value, list) and all(isinstance(x, (dict, list)) for x in value) and value:
+            for i, vv in enumerate(value):
+                self.unmapped_tree(path + [i], vv)
+        else:
+            self.unmapped(path, value)
+
     # ---------- destination writers ----------
     def set_role_color(self, target, sub, hexv, path, confidence=1.0):
         if target == "palette" and sub:
@@ -447,6 +459,13 @@ class Normalizer:
         for k, v in node.items():
             kl = k.lower()
             cpath = path + [k]
+
+            # object-specific blocks are scoped overrides, never global object_rules
+            if any(t in kl for t in ("object_specific", "objectspecific", "object-specific",
+                                     "per_object", "per-object", "object_override",
+                                     "objectoverride", "对象专属", "特定对象", "对象个别")):
+                self.unmapped_tree(cpath, v)
+                continue
 
             if any(t in kl for t in ("color_map", "colour_map", "recolor_map", "colors_map",
                                      "颜色映射", "替换色")) and isinstance(v, dict):
